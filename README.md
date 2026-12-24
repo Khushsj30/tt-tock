@@ -34,15 +34,18 @@ input pins --> 2-flop synchroniser --> engines and capture unit
 
 ## Status
 
-"Local" means run in a development session, not by GitHub Actions. The badges above show the GitHub runs.
+"Local" means run in a development session, not by GitHub Actions. GitHub results are from 24 Dec 2026, commit 84e98d3. The badges above show the runs on the main branch.
 
 | Check | Result | Where it ran |
 |---|---|---|
+| Chip build (GDS) at 8x4, clock target 60 MHz | passed, no setup violations | GitHub |
+| Highest clock the build reports | 66.7 MHz slow corner (1.08 V, 125 C), 105.4 MHz typical | GitHub |
+| Tiny Tapeout precheck | passed | GitHub |
+| Gate-level tests on the built netlist | 43 of 43 pass | GitHub |
+| RTL tests (cocotb, Icarus) | pass | GitHub |
 | Random programs, RTL against a separate Python simulator | 1,004 programs, 0 mismatches | Local |
 | Formal proofs (SymbiYosys, k-induction) | 5 of 5 blocks | Local |
-| RTL tests (cocotb, Icarus) | see `test` badge | GitHub |
-| Routed timing at 60 MHz | slow corner +1.17 ns, typical +6.83 ns, hold +0.09 ns | Local |
-| Size | 34,617 cells, 47 % utilisation | Local |
+| Size | about 47 % of the 8x4 tile area | GitHub |
 | Silicon | none yet | |
 
 The timing uses flow settings that differ from the template, mainly the wire load. The reason and the evidence are in [`docs/rtl-review.md`](docs/rtl-review.md), "Routed timing".

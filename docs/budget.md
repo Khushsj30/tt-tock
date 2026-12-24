@@ -55,6 +55,7 @@ after placement on 8x4. Cells per block were not reported.
 | Complete RTL, local Yosys + OpenROAD | 23 Dec | not committed | 60 MHz | +5.93 ns | -0.15 ns | 33 % | 20,921 | **estimate, before clock tree and routing** |
 | Complete RTL, local TT flow (LibreLane 3.1.0rc1), routed | 24 Dec | not committed | 60 MHz | +6.83 ns | +1.17 ns | 47 % | 34,617 | hold +0.09 ns; setup margin 3.0, hold margin 0.2. Needs the settings in `repo2/proposed/config.json` (approved by Khush 24 Dec). Not the GitHub run |
 | Template example at 8x4 (M0 part A), GitHub run | 24 Dec | 56bfe1c | 50 MHz | n/a | n/a | n/a | n/a | `gds` job 49 min. Numbers are in the `GDS_logs` artifact, which the cloud session could not download |
+| Complete RTL, GitHub run (LibreLane 3.1.0) | 24 Dec | 84e98d3 | 60 MHz | Fmax 105.4 MHz (+7.2 ns) | Fmax 66.7 MHz (+1.7 ns) | 46.7 % (placement) | n/a | 0 violations; precheck and gl_test (43/43) pass. `gds` 2 h 10 min, gl_test 1 h 36 min, precheck 47 min. Slack is computed from Fmax |
 
 Routed numbers (`rtl-review.md`, "Routed timing"): with the stock wire load the same RTL misses 60 MHz by 6.38 ns in the
 slow corner, so a first GitHub run without the proposed settings would fail, and 50 MHz would miss too (about -3.0 ns,
