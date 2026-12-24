@@ -5,52 +5,63 @@ project:
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description: "Bit-bangs UART, SPI, I2C and protocols it was not designed for, and can fault them on demand"
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz: 50000000
+  clock_hz: 60000000
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.
   tiles: "8x4"
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_example"
+  top_module:  "tt_um_khushsj30_tock"
 
   # List your project's source files here.
   # Source files must be in ./src and you must list each source file separately, one per line.
   # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
   source_files:
-    - "project.v"
+    - "tock_capture.v"
+    - "tock_config.v"
+    - "tock_divider.v"
+    - "tock_engine.v"
+    - "tock_fault.v"
+    - "tock_fifo.v"
+    - "tock_imem.v"
+    - "tock_measure.v"
+    - "tock_pinmap.v"
+    - "tock_spi.v"
+    - "tock_sync.v"
+    - "tt_um_khushsj30_tock.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: "a0"
-  ui[1]: "a1"
-  ui[2]: "a2"
-  ui[3]: "a3"
-  ui[4]: "a4"
-  ui[5]: "a5"
-  ui[6]: "a6"
-  ui[7]: "a7"
+  ui[0]: "HOST_SCK"
+  ui[1]: "HOST_MOSI"
+  ui[2]: "HOST_CSn"
+  ui[3]: "IN8"
+  ui[4]: "IN9"
+  ui[5]: "IN10"
+  ui[6]: "IN11"
+  ui[7]: "IN12"
 
   # Outputs
-  uo[0]: "sum0"
-  uo[1]: "sum1"
-  uo[2]: "sum2"
-  uo[3]: "sum3"
-  uo[4]: "sum4"
-  uo[5]: "sum5"
-  uo[6]: "sum6"
-  uo[7]: "sum7"
+  uo[0]: "OUT8"
+  uo[1]: "OUT9"
+  uo[2]: "OUT10"
+  uo[3]: "OUT11"
+  uo[4]: "OUT12"
+  uo[5]: "OUT13"
+  uo[6]: "OUT14"
+  uo[7]: "HOST_MISO"
 
   # Bidirectional pins
-  uio[0]: "b0"
-  uio[1]: "b1"
-  uio[2]: "b2"
-  uio[3]: "b3"
-  uio[4]: "b4"
-  uio[5]: "b5"
-  uio[6]: "b6"
-  uio[7]: "b7"
+  uio[0]: "IO0"
+  uio[1]: "IO1"
+  uio[2]: "IO2"
+  uio[3]: "IO3"
+  uio[4]: "IO4"
+  uio[5]: "IO5"
+  uio[6]: "IO6"
+  uio[7]: "IO7"
 
 # Do not change!
 yaml_version: 6

@@ -53,7 +53,8 @@ after placement on 8x4. Cells per block were not reported.
 |---|---|---|---|---|---|---|---|---|
 | M0 trivial | | | 50 MHz | | | | | flow sanity |
 | Complete RTL, local Yosys + OpenROAD | 23 Dec | not committed | 60 MHz | +5.93 ns | -0.15 ns | 33 % | 20,921 | **estimate, before clock tree and routing** |
-| Complete RTL, local TT flow (LibreLane 3.1.0rc1), routed | 24 Dec | not committed | 60 MHz | +6.83 ns | +1.17 ns | 47 % | 34,617 | hold +0.09 ns; setup margin 3.0, hold margin 0.2. Needs the settings in `repo2/proposed/config.json` (**not yet approved by Khush**). Not the GitHub run |
+| Complete RTL, local TT flow (LibreLane 3.1.0rc1), routed | 24 Dec | not committed | 60 MHz | +6.83 ns | +1.17 ns | 47 % | 34,617 | hold +0.09 ns; setup margin 3.0, hold margin 0.2. Needs the settings in `repo2/proposed/config.json` (approved by Khush 24 Dec). Not the GitHub run |
+| Template example at 8x4 (M0 part A), GitHub run | 24 Dec | 56bfe1c | 50 MHz | n/a | n/a | n/a | n/a | `gds` job 49 min. Numbers are in the `GDS_logs` artifact, which the cloud session could not download |
 
 Routed numbers (`rtl-review.md`, "Routed timing"): with the stock wire load the same RTL misses 60 MHz by 6.38 ns in the
 slow corner, so a first GitHub run without the proposed settings would fail, and 50 MHz would miss too (about -3.0 ns,

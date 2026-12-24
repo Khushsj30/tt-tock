@@ -1,42 +1,76 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+![gds](../../workflows/gds/badge.svg) ![docs](../../workflows/docs/badge.svg) ![test](../../workflows/test/badge.svg) ![unit](../../workflows/unit/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# TOCK: a reprogrammable protocol emulator that can also break the rules on purpose
 
-- [Read the documentation for project](docs/info.md)
+An entry for the [Jane Street Protocol Emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/), built for Tiny Tapeout IHP (SG13CMOS5L, shuttle TTIHP27a, 8x4 tiles). This is an independent student project, not affiliated with or endorsed by Jane Street.
 
-## What is Tiny Tapeout?
+TOCK runs small programs that drive and read pins with cycle-exact timing, so one chip can speak UART, SPI, I2C and other protocols. Its **fault slot** runs the same program, unchanged, with one chosen fault at one chosen moment, to see how the device on the other end reacts.
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+## What is inside
 
-To learn more and get started, visit https://tinytapeout.com.
+| Block | What it does |
+|---|---|
+| 2 engines | 16-bit instructions, 64 words of program memory each, fractional clock divider, TX and RX FIFOs. The programmer's model is derived from the RP2040 PIO |
+| `WAIT PAT` | Waits for a mask-and-match pattern on 8 pins (idea credited to the LOOM entry) |
+| `MEASURE` | Measures a pulse width and classifies it against thresholds, in one instruction |
+| Fault slot | `LATE` holds an instruction, `FLIP` inverts its pin write, `MUTE` drops it, `STOP` halts the engine |
+| Capture unit | Records pin changes with time stamps |
+| Host port | SPI target: load programs, set registers, move data |
 
-## Set up your Verilog project
+```
+host --SPI--> registers --> engine 0 --+
+                        \-> engine 1 --+--> pin owner merge --> output pins
+input pins --> 2-flop synchroniser --> engines and capture unit
+```
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+## Pins
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+| Pins | Use |
+|---|---|
+| `ui_in[0]`, `ui_in[1]`, `ui_in[2]` | Host SCK, MOSI, CSn (SPI mode 0) |
+| `uo_out[7]` | Host MISO |
+| `ui_in[7:3]`, `uio[7:0]` | Protocol inputs (`uio` is bidirectional) |
+| `uio[7:0]`, `uo_out[6:0]` | Protocol outputs |
 
-## Enable GitHub actions to build the results page
+## Status
 
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
+"Local" means run in a development session, not by GitHub Actions. The badges above show the GitHub runs.
 
-## Resources
+| Check | Result | Where it ran |
+|---|---|---|
+| Random programs, RTL against a separate Python simulator | 1,004 programs, 0 mismatches | Local |
+| Formal proofs (SymbiYosys, k-induction) | 5 of 5 blocks | Local |
+| RTL tests (cocotb, Icarus) | see `test` badge | GitHub |
+| Routed timing at 60 MHz | slow corner +1.17 ns, typical +6.83 ns, hold +0.09 ns | Local |
+| Size | 34,617 cells, 47 % utilisation | Local |
+| Silicon | none yet | |
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
+The timing uses flow settings that differ from the template, mainly the wire load. The reason and the evidence are in [`docs/rtl-review.md`](docs/rtl-review.md), "Routed timing".
 
-## What next?
+Not verified: pad and board timing, analog behaviour of open-drain lines, anything on hardware.
 
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+## Try it without hardware
+
+Needs Python 3.11 and `pytest`.
+
+```sh
+python3 -m pytest tools/tests -q                  # assembler and simulator tests
+python3 tools/tock_asm.py examples/uart_tx.tasm   # assemble a UART transmitter (7 words)
+python3 examples/run_uart_tx.py --baud 115200     # run it on the simulator and decode the pin
+cd test && make -B                                # RTL tests (needs Icarus and cocotb)
+```
+
+## Read more
+
+| File | Contents |
+|---|---|
+| [`docs/isa.md`](docs/isa.md) | The specification: instructions, timing, registers, pins |
+| [`docs/programs.md`](docs/programs.md) | Example programs and their measured limits |
+| [`docs/verification-plan.md`](docs/verification-plan.md) | What is checked, how, and the bugs found |
+| [`docs/rtl-notes.md`](docs/rtl-notes.md), [`docs/rtl-review.md`](docs/rtl-review.md) | How the RTL works, reviews, timing |
+| [`formal/`](formal/README.md) | What is proved and what is not |
+| [`docs/decisions.md`](docs/decisions.md) | Design decisions and what lost |
+
+## AI use
+
+Claude (Anthropic) wrote most of the RTL, tools, tests and documentation. The author sets the goals and makes the main choices. Reviews so far are AI self-reviews, and no engineer has reviewed the design. The log of what was done and how it was checked is in [`docs/ai-log.md`](docs/ai-log.md).

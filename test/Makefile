@@ -1,23 +1,36 @@
-# Makefile
-# See https://docs.cocotb.org/en/stable/quickstart.html for more info
+# Makefile (from ttihp-verilog-template; see docs.cocotb.org/en/stable/quickstart.html)
 
 # defaults
 SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v
+PROJECT_SOURCES = $(notdir $(wildcard $(SRC_DIR)/*.v))
 
-ifneq ($(GATES),yes)
+# WAVES=no: skip the FST dump (faster random runs)
+ifeq ($(WAVES),no)
+COMPILE_ARGS    += -DNO_WAVES
+FST =
+endif
+
+ifeq ($(MOCK),yes)
+
+# Bench self-test: a mock chip driven by a second ISS. Contains no design logic.
+SIM_BUILD				= sim_build/mock$(SHARD)
+VERILOG_SOURCES += $(PWD)/mock/mock_chip.v
+COMPILE_ARGS    += -DMOCK
+COCOTB_TEST_MODULES = mock.test_bench_selftest
+
+else ifneq ($(GATES),yes)
 
 # RTL simulation:
-SIM_BUILD				= sim_build/rtl
+SIM_BUILD				= sim_build/rtl$(SHARD)
 VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES))
 
 else
 
 # Gate level simulation:
-SIM_BUILD				= sim_build/gl
+SIM_BUILD				= sim_build/gl$(SHARD)
 COMPILE_ARGS    += -DGL_TEST
 COMPILE_ARGS    += -DFUNCTIONAL
 COMPILE_ARGS    += -DSIM
@@ -36,14 +49,21 @@ VERILOG_SOURCES += $(PWD)/gate_level_netlist.v
 endif
 
 # Allow sharing configuration between design and testbench via `include`:
-COMPILE_ARGS 		+= -I$(SRC_DIR)
+COMPILE_ARGS 		+= -I$(SRC_DIR) -I$(PWD)
 
 # Include the testbench sources:
 VERILOG_SOURCES += $(PWD)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES = test
+COCOTB_TEST_MODULES ?= test_lockstep,test_chip_protocols,test_directed,test_host_port,test_long_counters,test_same_clock
+export GATES
+
+# SHARD=n gives a parallel run its own build folder and results file (run_lockstep.sh)
+ifneq ($(SHARD),)
+export COCOTB_RESULTS_FILE = results$(SHARD).xml
+endif
+export PYTHONPATH := $(PWD):$(PYTHONPATH)
 
 # include cocotb's make rules to take care of the simulator setup
 include $(shell cocotb-config --makefiles)/Makefile.sim
