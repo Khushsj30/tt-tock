@@ -1,0 +1,34 @@
+; uart_rx.tasm: 8N1 UART receiver, LSB first, idle high.
+; One bit = 8 engine ticks: DIV = clk / (8 * baud), same as uart_tx.tasm.
+;
+; Host config (examples/protocols.py: setup_uart_rx):
+;   IN_BASE = JMP_PIN = RX pin (I8 = ui_in[3], TT demo-board UART TX)
+;   SHIFTCTRL: IN_DIR = 1 (shift right = LSB first), no autopush
+;
+; Each RX FIFO word is one byte in the HIGH half (host reads word >> 8), as in PIO.
+; Errors: framing error (stop bit low) -> F[0] set, byte dropped, wait for idle.
+;         FIFO full -> byte dropped, sticky ERR.RX_OVF (push noblock).
+;
+; Tick budget, t = 0 at the tick that sees the start edge (0 to 1 tick after it):
+;   t=4 start-bit check, t=11,19,..,67 data bits 0-7, t=75 stop bit, t=77 hunting again.
+; So samples land within 1 tick before mid-bit, and a fast sender's next start edge
+; (as early as t=77) is still caught on time. Baud tolerance: see docs/programs.md.
+
+.define FERR 0
+
+.program uart_rx
+.wrap_target
+start:
+    wait 0 pin 0    [3]     ; start edge, then go to mid start bit
+    jmp pin, start          ; high again: a glitch, not a start bit
+    set x, 7        [5]     ; 8 data bits
+bitloop:
+    in pins, 1              ; sample mid-bit
+    jmp x--, bitloop [6]    ; 8 ticks per bit
+    jmp pin, good           ; stop bit: must be high
+    flag set, FERR          ; framing error or break
+    wait 1 pin 0            ; let the line go idle before hunting again
+    jmp start
+good:
+    push noblock
+.wrap

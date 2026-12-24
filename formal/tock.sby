@@ -1,0 +1,44 @@
+# Run all: cd formal && sby -f tock.sby     (cloud session: ~/.local/bin/formal sby -f tock.sby)
+[tasks]
+engine
+fifo
+pins
+pinmap
+fault
+
+[options]
+mode prove
+engine: depth 4
+fifo: depth 8
+pins: depth 6
+pinmap: depth 1
+fault: depth 4
+
+[engines]
+smtbmc
+
+[script]
+read -formal -DFORMAL tock_props.v pinmap_check.v tock_sync.v tock_fifo.v tock_imem.v tock_divider.v tock_measure.v tock_pinmap.v tock_config.v tock_fault.v tock_capture.v tock_spi.v tock_engine.v tt_um_khushsj30_tock.v
+engine: prep -top tock_engine
+fifo: prep -top tock_fifo
+pins: prep -top tt_um_khushsj30_tock
+pinmap: prep -top pinmap_check
+fault: prep -top tock_fault
+async2sync
+dffunmap
+
+[files]
+tock_props.v
+pinmap_check.v
+../src/tock_sync.v
+../src/tock_fifo.v
+../src/tock_imem.v
+../src/tock_divider.v
+../src/tock_measure.v
+../src/tock_pinmap.v
+../src/tock_config.v
+../src/tock_fault.v
+../src/tock_capture.v
+../src/tock_spi.v
+../src/tock_engine.v
+../src/tt_um_khushsj30_tock.v

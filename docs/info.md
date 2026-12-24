@@ -1,20 +1,11 @@
-<!---
-
-This file is used to generate your project datasheet. Please fill in the information below and delete any unused
-sections.
-
-You can also include images in this folder and reference them in the markdown. Each image must be less than
-512 kb in size, and the combined size of all images must be less than 1 MB.
--->
-
 ## How it works
 
-Explain how your project works
+Flow check only. The silicon in this commit is the Tiny Tapeout template example: `uo_out = ui_in + uio_in`.
 
 ## How to test
 
-Explain how to use your project
+Drive `ui_in` and `uio_in`, read the sum on `uo_out`. `test/` checks it with cocotb.
 
 ## External hardware
 
-List external hardware used in your project (e.g. PMOD, LED display, etc), if any
+None
