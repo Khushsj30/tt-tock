@@ -20,7 +20,7 @@ The calls I made. Alternatives are in [`decisions.md`](decisions.md).
 
 ## AI use
 
-I used Claude (Anthropic) as a tool to weigh options and to build: it wrote most of the RTL, tools, tests and documentation. I have not reviewed the RTL yet, and the reviews so far are AI self-reviews. Some work ran unattended, and some design questions were settled without me (D25).
+I used Claude (Anthropic) as a tool to weigh options and to build: it wrote most of the RTL, tools, tests and documentation, and I went through almost all of the RTL to understand it. The review rounds were done by AI, and no outside engineer has reviewed the design. Some work ran unattended, and some design questions were settled without me (D25).
 
 ## The work and how it was verified
 

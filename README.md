@@ -107,4 +107,4 @@ cd test && make -B                                # RTL tests (needs Icarus and 
 
 ## AI use
 
-I set the direction and made the decisions above. I used Claude (Anthropic) as a tool to weigh options and to build: it wrote most of the RTL, tools, tests and documentation. I have not reviewed the RTL yet, and the reviews so far are AI self-reviews. Details are in [`docs/ai-log.md`](docs/ai-log.md).
+I set the direction and made the decisions above. I used Claude (Anthropic) as a tool to weigh options and to build: it wrote most of the RTL, tools, tests and documentation, and I went through almost all of the RTL to understand it. The review rounds were done by AI, and no outside engineer has reviewed the design. Details are in [`docs/ai-log.md`](docs/ai-log.md).
