@@ -1,47 +1,23 @@
-# Sample testbench for a Tiny Tapeout project
+# TOCK tests
 
-This is a sample testbench for a Tiny Tapeout project. It uses [cocotb](https://docs.cocotb.org/en/stable/) to drive the DUT and check the outputs.
-See below to get started or for more information, check the [website](https://tinytapeout.com/hdl/testing/).
+cocotb tests that drive the chip through its pins. The same files run on the RTL and on the gate-level netlist.
 
-## Setting up
+| File | What it checks |
+|---|---|
+| `test_lockstep.py` | Random programs: the RTL against the Python simulator (`tools/tock_iss.py`) |
+| `test_chip_protocols.py` | The UART, SPI and I2C example programs, loaded over the host SPI port |
+| `test_directed.py` | Fault slot corners and same-clock cases |
+| `test_host_port.py` | Host SPI port: unrelated clock, cut frames |
+| `test_long_counters.py` | Counter limits |
+| `test_same_clock.py` | Two events in one clock |
+| `test_dht22.py` | Skipped until the program is written, after the RTL freeze |
 
-1. Edit [Makefile](Makefile) and modify `PROJECT_SOURCES` to point to your Verilog files.
-2. Edit [tb.v](tb.v) and replace `tt_um_example` with your module name.
+## Run
 
-## How to run
-
-To run the RTL simulation:
-
-```sh
-make -B
-```
-
-To run gatelevel simulation, first harden your project and copy `../runs/wokwi/results/final/verilog/gl/{your_module_name}.v` to `gate_level_netlist.v`.
-
-Then run:
+Needs Icarus Verilog and `pip install -r requirements.txt`.
 
 ```sh
-make -B GATES=yes
-```
-
-If you wish to save the waveform in VCD format instead of FST format, edit tb.v to use `$dumpfile("tb.vcd");` and then run:
-
-```sh
-make -B FST=
-```
-
-This will generate `tb.vcd` instead of `tb.fst`.
-
-## How to view the waveform file
-
-Using GTKWave
-
-```sh
-gtkwave tb.fst tb.gtkw
-```
-
-Using Surfer
-
-```sh
-surfer tb.fst
+make -B                 # RTL
+make -B GATES=yes       # gate level: put the netlist from the gds run here as gate_level_netlist.v
+./run_lockstep.sh 1000 4   # 1,000 random programs on 4 jobs
 ```

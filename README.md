@@ -4,7 +4,24 @@
 
 An entry for the [Jane Street Protocol Emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/), built for Tiny Tapeout IHP (SG13CMOS5L, shuttle TTIHP27a, 8x4 tiles). This is an independent student project, not affiliated with or endorsed by Jane Street.
 
-TOCK runs small programs that drive and read pins with cycle-exact timing, so one chip can speak UART, SPI, I2C and other protocols. Its **fault slot** runs the same program, unchanged, with one chosen fault at one chosen moment, to see how the device on the other end reacts.
+TOCK runs small programs that drive and read pins with cycle-exact timing, so one chip can speak UART, SPI, I2C and other protocols. Its **fault slot** then runs the same program, unchanged, with one chosen fault at one chosen moment, to see how the device on the other end reacts.
+
+- Built by the Tiny Tapeout flow at 60 MHz: precheck passes, and all 43 gate-level tests pass ([details](#status))
+- Checked against a separate Python simulator on 1,004 random programs, with 0 mismatches
+- Not yet in silicon
+
+## The fault slot in one example
+
+The UART transmitter is 7 instructions. Without editing it, arm the slot on one of them and send `a5 3c`:
+
+| Fault | Armed on | A simple decoder on the pin reads |
+|---|---|---|
+| none | | `a5 3c` |
+| `FLIP` data bit 3 | the data `out`, 4th run | `ad 3c` |
+| `LATE` data bit 3 by 5/8 of a bit | the data `out`, 4th run | `4d 3c` |
+| `FLIP` the stop bit | the stop `set`, 1st run | `a5` with a bad stop bit, then `fe` |
+
+Run it yourself: `python3 examples/run_fault_demo.py` (simulator, no hardware). Patching the program instead would break every pass through that instruction, not the one you choose. The fault fires once and disarms. Two registers set it up: which instruction and how many runs to skip, then which fault.
 
 ## What is inside
 
@@ -60,6 +77,7 @@ Needs Python 3.11 and `pytest`.
 python3 -m pytest tools/tests -q                  # assembler and simulator tests
 python3 tools/tock_asm.py examples/uart_tx.tasm   # assemble a UART transmitter (7 words)
 python3 examples/run_uart_tx.py --baud 115200     # run it on the simulator and decode the pin
+python3 examples/run_fault_demo.py                # the same program with one fault at a time
 cd test && make -B                                # RTL tests (needs Icarus and cocotb)
 ```
 
