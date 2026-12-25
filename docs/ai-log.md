@@ -20,7 +20,7 @@ I used AI to lay out options and weigh pros and cons, then made these calls. Alt
 
 ## What I checked myself
 
-As of 25 Dec I have not reviewed the RTL, the specification or the test results line by line. I set up the repository, asked for the README to be rewritten, and merged the first pull request.
+As of 25 Dec I have not reviewed the RTL, the specification or the test results line by line.
 
 ## What Claude did, and how it was checked
 
