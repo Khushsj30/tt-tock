@@ -1,0 +1,54 @@
+; i2c_controller.tasm: I2C controller, open drain, clock stretching, 100/400 kHz.
+; One bit = 21 ticks (11 low, 10 high) with a tick of 1/20 bit: DIV 7.5 for 400 kHz,
+; DIV 30 for 100 kHz at 60 MHz. The 21st tick is margin: after a clock stretch the high
+; phase can be up to 1 tick shorter, and the period must still not beat the bus limit.
+; Real SCL rate is therefore about 381 / 95 kHz.
+;
+; Pins (TT Pmod I2C order): SCL = O2/I2, SDA = O3/I3, external pull-ups needed.
+; Host config (examples/protocols.py: setup_i2c):
+;   SET_BASE = SCL, SET_COUNT = 1          -> 'set pindirs' moves SCL only
+;   OUT_BASE = SDA, OUT_COUNT = 1          -> 'out/mov pindirs' moves SDA only
+;   IN_BASE  = SDA, so SCL = relative pin 15 (one below, modulo 16)
+;   SHIFTCTRL: shift left both ways, no autopush/autopull
+; PINVAL stays 0 from restart: direction 1 = pull low, 0 = release.
+;
+; Host data, one word per byte, MSB first:
+;   [15] START (or repeated START) before the byte   [14] STOP after the byte
+;   [13:6] data byte (0xFF to read)                  [5] ack bit (1 to write or NACK, 0 to ACK)
+; Every byte clocks 9 bits out and 9 bits in, so reads and writes are the same code.
+; Each returns one RX word: [8:1] = byte seen on the bus, [0] = ack bit (0 = ACK).
+; NACK policy belongs to the host: send the next word only after checking bit 0,
+; and finish with a word whose STOP bit is set (or see protocols.i2c_word).
+; Single controller only: no arbitration.
+
+.define SCL 15              ; relative to IN_BASE = SDA
+
+.program i2c_controller
+.wrap_target
+fetch:
+    pull block              ; SCL is low here in mid-transfer: a legal pause
+    out x, 1                ; START flag
+    out y, 1                ; STOP flag, kept in Y
+    mov osr, !osr           ; 1 on the wire = released = direction 0
+    jmp !x, byte
+    mov pindirs, null [9]   ; START: release SDA
+    set pindirs, 0          ; release SCL (already high when the bus is idle)
+    wait 1 pin SCL    [9]   ; tSU;STA
+    mov pindirs, !null [8]  ; SDA low while SCL high = START, then tHD;STA
+    set pindirs, 1          ; SCL low
+byte:
+    set x, 8                ; 9 bits: data + ack
+bitloop:
+    out pindirs, 1    [8]   ; SDA changes 2 ticks after SCL fell
+    set pindirs, 0          ; release SCL
+    wait 1 pin SCL    [7]   ; the target may stretch the clock here
+    in pins, 1              ; sample late in the high phase
+    set pindirs, 1          ; SCL low
+    jmp x--, bitloop
+    push block
+    jmp !y, fetch
+    mov pindirs, !null [9]  ; STOP: SDA low while SCL is low
+    set pindirs, 0
+    wait 1 pin SCL    [9]   ; tSU;STO
+    mov pindirs, null [10]  ; SDA rises while SCL high = STOP, then tBUF
+.wrap

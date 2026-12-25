@@ -1,0 +1,25 @@
+; uart_tx.tasm: 8N1 UART transmitter, LSB first, idle high.
+; One bit = 8 engine ticks, so set the divider to clk / (8 * baud).
+;
+; Host config (examples/run_uart_tx.py does this):
+;   OUT_BASE = SET_BASE = 12 (O12 = uo_out[4], TT demo-board UART RX), OUT_COUNT = SET_COUNT = 1
+;   OWN      = 1 << 12
+;   SHIFTCTRL: OUT_DIR = 1 (shift right = LSB first), no autopull
+;   DIV      = clk / (8 * baud), e.g. 60 MHz, 115200 Bd -> INT 65, FRAC 27
+;
+; Timing per byte (ticks): start 8, each data bit 8, stop >= 10
+; (stop = set pins,1 [7] = 8 ticks, plus pull and set x before the next start bit).
+; Before the first byte the line is low until the first 'set pins, 1': the host
+; should push nothing until it has run 'init' (the first 8 ticks).
+
+.program uart_tx
+    set pins, 1     [7]     ; init: drive idle high
+.wrap_target
+    pull block              ; wait for a byte from the host (low 8 bits used)
+    set x, 7                ; 8 data bits
+    set pins, 0     [7]     ; start bit: 8 ticks
+bitloop:
+    out pins, 1             ; data bit (1 tick) ...
+    jmp x--, bitloop [6]    ; ... + 7 ticks = 8 ticks per bit
+    set pins, 1     [7]     ; stop bit: 8 ticks (+2 from pull/set x)
+.wrap

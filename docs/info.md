@@ -1,20 +1,17 @@
-<!---
-
-This file is used to generate your project datasheet. Please fill in the information below and delete any unused
-sections.
-
-You can also include images in this folder and reference them in the markdown. Each image must be less than
-512 kb in size, and the combined size of all images must be less than 1 MB.
--->
-
 ## How it works
 
-Explain how your project works
+TOCK is a reprogrammable protocol emulator. Two small engines run 16-bit programs, loaded over SPI, that
+read and write pins with cycle-exact timing. A pulse classifier (`MEASURE`) decodes pulse widths, a fault
+slot runs an unchanged program with one chosen fault, and a capture unit records pin changes with time
+stamps. The specification is [`isa.md`](isa.md).
 
 ## How to test
 
-Explain how to use your project
+Reset, load a program over the host SPI port (`ui_in[0]` SCK, `ui_in[1]` MOSI, `ui_in[2]` CSn,
+`uo_out[7]` MISO), then set the run bit. `examples/` holds the programs and `test/` the cocotb tests.
+The host port and register map are in `isa.md`.
 
 ## External hardware
 
-List external hardware used in your project (e.g. PMOD, LED display, etc), if any
+None for the tests. A protocol target (for example a UART, SPI or I2C device) on the bidirectional pins.
+I2C needs pull-up resistors.

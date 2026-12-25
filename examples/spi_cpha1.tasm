@@ -1,0 +1,21 @@
+; spi_cpha1.tasm: SPI controller, CPHA = 1 (modes 1 and 3), 8-bit frames, MSB first.
+; Mode 1: as written. Mode 3: assemble with IDLE = 1, ACTIVE = 0.
+; Pins, host config and data format: identical to spi_cpha0.tasm.
+
+.define IDLE 0
+.define ACTIVE 1
+
+.program spi_cpha1
+.side_set 1
+    set pins, 1        side IDLE      ; CS high, SCK idle, before the pins are enabled
+    set pindirs, 0b1011 side IDLE     ; drive CS, MOSI, SCK
+.wrap_target
+    out x, 16          side IDLE      ; header: bits - 1 (autopull waits here)
+    set pins, 0        side IDLE [1]  ; CS low
+bitloop:
+    out pins, 1        side ACTIVE [1] ; leading edge: both sides change data
+    in pins, 1         side IDLE      ; trailing edge: both sides sample
+    jmp x--, bitloop   side IDLE
+    nop                side IDLE [1]  ; CS hold
+    set pins, 1        side IDLE [3]  ; CS high for at least 4 ticks
+.wrap

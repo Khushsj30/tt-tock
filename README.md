@@ -1,42 +1,97 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+![gds](../../workflows/gds/badge.svg) ![docs](../../workflows/docs/badge.svg) ![test](../../workflows/test/badge.svg) ![unit](../../workflows/unit/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# TOCK: a reprogrammable protocol emulator that can also break the rules on purpose
 
-- [Read the documentation for project](docs/info.md)
+An entry for the [Jane Street Protocol Emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/), built for Tiny Tapeout IHP (SG13CMOS5L, shuttle TTIHP27a, 8x4 tiles). This is an independent student project, not affiliated with or endorsed by Jane Street.
 
-## What is Tiny Tapeout?
+TOCK runs small programs that drive and read pins with cycle-exact timing, so one chip can speak UART, SPI, I2C and other protocols. Its **fault slot** then runs the same program, unchanged, with one chosen fault at one chosen moment, to see how the device on the other end reacts.
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+- Built by the Tiny Tapeout flow at 60 MHz: precheck passes, and all 43 gate-level tests pass ([details](#status))
+- Checked against a separate Python simulator on 1,004 random programs, with 0 mismatches
+- Not yet in silicon
 
-To learn more and get started, visit https://tinytapeout.com.
+## The fault slot in one example
 
-## Set up your Verilog project
+The UART transmitter is 7 instructions. Without editing it, arm the slot on one of them and send `a5 3c`:
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+| Fault | Armed on | A simple decoder on the pin reads |
+|---|---|---|
+| none | | `a5 3c` |
+| `FLIP` data bit 3 | the data `out`, 4th run | `ad 3c` |
+| `LATE` data bit 3 by 5/8 of a bit | the data `out`, 4th run | `4d 3c` |
+| `FLIP` the stop bit | the stop `set`, 1st run | `a5` with a bad stop bit, then `fe` |
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+Run it yourself: `python3 examples/run_fault_demo.py` (simulator, no hardware). Patching the program instead would break every pass through that instruction, not the one you choose. The fault fires once and disarms. Two registers set it up: which instruction and how many runs to skip, then which fault.
 
-## Enable GitHub actions to build the results page
+## What is inside
 
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
+| Block | What it does |
+|---|---|
+| 2 engines | 16-bit instructions, 64 words of program memory each, fractional clock divider, TX and RX FIFOs. The programmer's model is derived from the RP2040 PIO |
+| `WAIT PAT` | Waits for a mask-and-match pattern on 8 pins (idea credited to the LOOM entry) |
+| `MEASURE` | Measures a pulse width and classifies it against thresholds, in one instruction |
+| Fault slot | `LATE` holds an instruction, `FLIP` inverts its pin write, `MUTE` drops it, `STOP` halts the engine |
+| Capture unit | Records pin changes with time stamps |
+| Host port | SPI target: load programs, set registers, move data |
 
-## Resources
+```
+host --SPI--> registers --> engine 0 --+
+                        \-> engine 1 --+--> pin owner merge --> output pins
+input pins --> 2-flop synchroniser --> engines and capture unit
+```
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
+## Pins
 
-## What next?
+| Pins | Use |
+|---|---|
+| `ui_in[0]`, `ui_in[1]`, `ui_in[2]` | Host SCK, MOSI, CSn (SPI mode 0) |
+| `uo_out[7]` | Host MISO |
+| `ui_in[7:3]`, `uio[7:0]` | Protocol inputs (`uio` is bidirectional) |
+| `uio[7:0]`, `uo_out[6:0]` | Protocol outputs |
 
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+## Status
+
+"Local" means run in a development session, not by GitHub Actions. GitHub results are from 24 Dec 2026, commit 84e98d3. The badges above show the runs on the main branch.
+
+| Check | Result | Where it ran |
+|---|---|---|
+| Chip build (GDS) at 8x4, clock target 60 MHz | passed, no setup violations | GitHub |
+| Highest clock the build reports | 66.7 MHz slow corner (1.08 V, 125 C), 105.4 MHz typical | GitHub |
+| Tiny Tapeout precheck | passed | GitHub |
+| Gate-level tests on the built netlist | 43 of 43 pass | GitHub |
+| RTL tests (cocotb, Icarus) | pass | GitHub |
+| Random programs, RTL against a separate Python simulator | 1,004 programs, 0 mismatches | Local |
+| Formal proofs (SymbiYosys, k-induction) | 5 of 5 blocks | Local |
+| Size | about 47 % of the 8x4 tile area | GitHub |
+| Silicon | none yet | |
+
+The timing uses flow settings that differ from the template, mainly the wire load. The reason and the evidence are in [`docs/rtl-review.md`](docs/rtl-review.md), "Routed timing".
+
+Not verified: pad and board timing, analog behaviour of open-drain lines, anything on hardware.
+
+## Try it without hardware
+
+Needs Python 3.11 and `pytest`.
+
+```sh
+python3 -m pytest tools/tests -q                  # assembler and simulator tests
+python3 tools/tock_asm.py examples/uart_tx.tasm   # assemble a UART transmitter (7 words)
+python3 examples/run_uart_tx.py --baud 115200     # run it on the simulator and decode the pin
+python3 examples/run_fault_demo.py                # the same program with one fault at a time
+cd test && make -B                                # RTL tests (needs Icarus and cocotb)
+```
+
+## Read more
+
+| File | Contents |
+|---|---|
+| [`docs/isa.md`](docs/isa.md) | The specification: instructions, timing, registers, pins |
+| [`docs/programs.md`](docs/programs.md) | Example programs and their measured limits |
+| [`docs/verification-plan.md`](docs/verification-plan.md) | What is checked, how, and the bugs found |
+| [`docs/rtl-notes.md`](docs/rtl-notes.md), [`docs/rtl-review.md`](docs/rtl-review.md) | How the RTL works, reviews, timing |
+| [`formal/`](formal/README.md) | What is proved and what is not |
+| [`docs/decisions.md`](docs/decisions.md) | Design decisions and what lost |
+
+## AI use
+
+Claude (Anthropic) wrote most of the RTL, tools, tests and documentation. The author sets the goals and makes the main choices. Reviews so far are AI self-reviews, and no engineer has reviewed the design. The log of what was done and how it was checked is in [`docs/ai-log.md`](docs/ai-log.md).

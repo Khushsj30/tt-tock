@@ -1,0 +1,177 @@
+# RTL and spec review log
+
+Written by Claude, 23 Dec 2026. **These are self-reviews by the same AI that wrote the RTL, done from three assumed viewpoints. No engineer from any company, and no other person, has reviewed this design.** The viewpoints: a hardware engineer who judges the design (clear, correct, cycle-exact), a verification engineer (what is not tested) and a physical design engineer (area, timing, reset, precheck).
+
+Stop rule: end when a round finds no correctness, timing or verification problem. Style is not a reason for another round.
+
+## Round 0: isa.md, before the RTL
+
+| # | Viewpoint | Finding | Result |
+|---|---|---|---|
+| 1 | Hardware | Config readback was not specified, so a board script could not check what it wrote | Every config register reads back its stored value (D20) |
+| 2 | Physical | Host reads of IMEM while the engine runs would need a second 64:1 x 16 read port per engine | They return 0 while running (D20) |
+| 3 | Hardware | HALT and a CTRL run write in the same clock: unclear if the divider restarts | It does. The ISS did not, and was fixed |
+| 4 | Verification | RUN cleared in the middle of an instruction: unclear what is kept | The instruction resumes; only the divider restarts |
+| 5 | Physical | "No reset on IMEM, to save area" is wrong for this library: the smallest flop has a reset pin anyway | Reason corrected: it saves about 2,048 reset loads |
+
+## Round 1: RTL of the engines, host port and fault slot
+
+| # | Viewpoint | Finding | Result |
+|---|---|---|---|
+| 6 | Verification | **ISS bug**, found by random lockstep (seed 574): an error raised in the clock of a write-1-to-clear was lost if its bit was already set. isa.md 6.3 rule 4 says it stays | ISS fixed, directed tests added. The RTL was right |
+| 7 | Verification | The trace showed the LATE hold bit one clock longer in the ISS than in the RTL. The behaviour was the same | isa.md now defines when it clears |
+| 8 | Verification | All tests moved SCK in step with `clk`. A real host does not | `test_host_port.py`: unrelated SCK at random phases, frames cut at every bit, SCK while deselected. All pass |
+| 9 | Hardware | Reads at clk/8 have no margin on a board: an unrelated SCK can cost one more clock, and pads add about 10 ns | isa.md recommends clk/12 for reads on silicon [estimate] |
+| 10 | Hardware | Unloaded IMEM is random on silicon; a program that runs past its end executes garbage | The host loader fills unused words with HALT |
+| 11 | Physical | In the slowest path, about 4 ns is buffers that distribute the PC to the 1,024 IMEM bits | Tried a registered fetch: no gain (table below). Kept the simple version |
+| 12 | Hardware | PUSH/PULL used empty statements for "nothing to do" | Rewritten as positive conditions |
+
+## Round 2: complete RTL with the capture unit
+
+| # | Viewpoint | Finding | Result |
+|---|---|---|---|
+| 13 | Verification | Random runs last 3,000 clocks, so no 16-bit counter ever reached its limit | `test_long_counters.py`: MEASURE timeout at 0xFFFF, slowest divider, capture time stamp at 0xFFFF, in lockstep. Passes |
+| 14 | Physical | 60 MHz is borderline in the slow corner | **Closed on 24 Dec for the local run of the TT flow**: 60 MHz passes every corner with changed flow settings, see "Routed timing". The first GitHub run must confirm it |
+
+Round 2 found no wrong behaviour in the RTL.
+
+## Evidence
+
+Tools: Icarus 12.0, Verilator 5.020, cocotb 2.1.0, Yosys 0.71, SymbiYosys. Numbers come from runs on 23 Dec 2026.
+
+| Check | Result |
+|---|---|
+| Lint, `verilator -Wall` | 0 warnings |
+| Random lockstep, engines and fault slot, before the capture unit was added | 1,000 programs x 3,000 clocks, 0 mismatches |
+| Random lockstep, complete RTL | 1,002 programs x 3,000 clocks, 0 mismatches |
+| Protocol tests (UART, SPI, I2C) | 16 of 16 pass |
+| Directed and host port tests | 23 of 23 pass |
+| Counter limits | 1 of 1 passes |
+| Same-clock tests added after the mutation test | 2 of 2 pass |
+| Planted bugs | 8 of 10 caught at first, 10 of 10 after two added tests |
+| Formal, k-induction (holds for all inputs, no depth limit) | 5 of 5 blocks: timing contract, FIFO, fault slot, pins released, pin mapper |
+| Gate level, **synthesised netlist, not placed and routed** | 6 random programs match the ISS at the pins; 16 of 16 protocol tests pass (Icarus 12, cell timing checks removed) |
+
+Not checked yet: the GitHub hardening run, TT precheck and metastability. Local routing, hold timing and gate level are under "Routed timing".
+
+How independent is the lockstep? The ISS was written without reading the RTL. The other direction is weaker: the session that wrote the RTL had read the first ISS version (7 Dec) before it started. It wrote the RTL from isa.md and did not read later ISS versions, except for trace printouts while debugging.
+
+## Planted bugs (mutation test)
+
+Ten bugs were chosen before any run and planted one at a time in scratch copies (`test/run_mutations.py`). "lockstep" here is 40 random programs. Row 0 is the real RTL.
+
+**First run: 8 of 10 caught.** The target in verification-plan.md was 9.
+
+| # | Planted bug | lockstep | chip_protocols | directed | host_port | long_counters | formal |
+|---|---|---|---|---|---|---|---|
+| 0 | none (reference) | pass | pass | pass | pass | pass | pass |
+| 1 | last delay tick is skipped | CAUGHT | CAUGHT | CAUGHT | pass | pass | CAUGHT (engine, pins) |
+| 2 | wrap also happens above WRAP_TOP | CAUGHT | pass | CAUGHT | pass | pass | pass |
+| 3 | main write wins over side-set | CAUGHT | CAUGHT | pass | pass | pass | pass |
+| 4 | MEASURE T_LO boundary off by one | CAUGHT | pass | pass | pass | pass | pass |
+| 5 | push into a full FIFO accepted if a pop comes in the same clock | pass | pass | CAUGHT | pass | pass | CAUGHT (engine, fifo, pins) |
+| 6 | autopull one bit late | CAUGHT | CAUGHT | CAUGHT | pass | pass | pass |
+| 7 | flag clear wins over set | pass | pass | pass | pass | pass | pass |
+| 8 | FLIP/MUTE forgotten when the instruction stalls | CAUGHT | pass | CAUGHT | pass | pass | pass |
+| 9 | divider not restarted if HALT and run=1 meet | pass | pass | pass | pass | pass | pass |
+| 10 | capture time stamp wraps silently | pass | pass | pass | pass | CAUGHT | pass |
+
+The two missed bugs, 7 and 9, also passed 1,000 random programs each, so more seeds would not have found them:
+
+| # | Why it was missed | Fix |
+|---|---|---|
+| 7 | No test made both engines write the same flag in the same clock | `test_same_clock.py`: two loops of 3 and 4 ticks that meet |
+| 9 | The directed test ran with DIV_INT = 1, where the divider counter is always 0, so a missing restart cannot be seen | `test_same_clock.py`: the same case with DIV_INT = 7 |
+
+The table and the 1,000-program runs used the random generator as it was before this test. It has since been changed to make flag writes collide, and now finds bug 7 within 40 programs. Bug 9 still needs the directed test. (Reported by the thread that owns the generator; it also reran the real RTL: 1,004 programs, 0 mismatches.)
+
+**With the two new tests all 10 are caught**, and the real RTL passes both. The new tests were written after seeing the misses, so 8 of 10 is the fair measure of the original test set. Bugs 4 and 10 were caught by one test file only.
+
+## Area and timing estimates (23 Dec, replaced by "Routed timing" below)
+
+Yosys synthesis with the CMOS5L cells, then placement and timing repair in OpenROAD (February 2024 build) on the 8x4 floorplan. **No clock tree and no routing; wire delays are estimated from placement.** The Tiny Tapeout flow uses a newer tool and will give other numbers.
+
+| Version | Cell area after synthesis | Utilisation after placement | Slack at 60 MHz, slow 1.08 V 125 C | Slack at 60 MHz, typical |
+|---|---|---|---|---|
+| Two engines, no fault slot | 307,217 um2 | 28 % | -0.10 ns | +5.97 ns |
+| With fault slot | 313,479 um2 | 29 % | +0.15 ns | +6.07 ns |
+| With fault slot and capture | 362,019 um2 | 33 % | -0.15 ns | +5.93 ns |
+
+The repair step stops once slack is about 0, so these numbers do not show the best possible speed. With a 12 ns target the first version reached about 14.6 ns.
+
+| Fetch, at a 12 ns target | Slow corner slack | Total negative slack |
+|---|---|---|
+| Read IMEM and execute in the same clock (kept) | -2.55 ns | -410 ns |
+| Instruction register loaded one clock ahead | -2.71 ns | -1,362 ns |
+
+Cells and flops, complete RTL: 20,921 cells, 3,719 flops. Area by block, from a synthesis that keeps the hierarchy (347,000 um2 in total):
+
+| Block | Area each, um2 | Count |
+|---|---|---|
+| Instruction memory | 77,382 | 2 |
+| Engine core, without the blocks below | 29,326 | 2 |
+| Configuration registers | 12,194 | 2 |
+| FIFO, 4 x 16 | 5,579 | 4 |
+| MEASURE | 3,984 | 2 |
+| Divider | 3,932 | 2 |
+| Fault slot | 2,846 | 2 |
+| Pin mapper | 2,335 | 4 |
+| Capture unit with its 16 x 32 FIFO | 45,914 | 1 |
+| SPI host port | 3,871 | 1 |
+
+## Routed timing (24 Dec 2026)
+
+The same steps as the TT GDS action, run without Docker: LibreLane 3.1.0rc1, IHP-Open-PDK e73adb40 (the commit LibreLane pins), tt-support-tools, 8x4 floorplan. The tools come from nixpkgs (OpenROAD 26Q4, Yosys 0.72), **not from LibreLane's own container, so the GitHub run can differ**. `src/` is unchanged.
+
+| Run | Slack slow 1.08 V 125 C | Slack typical | Worst hold slack | Routing violations |
+|---|---|---|---|---|
+| 60 MHz, stock wire load | **-6.38 ns**, 426 endpoints fail | +2.10 ns | +0.10 ns | 0 |
+| 60 MHz, first tuned settings (margins 1.5 and 0.1 ns) | +0.18 ns, 0 fail | +6.19 ns | +0.03 ns | 0 |
+| 60 MHz, **settings below** (margins 3.0 and 0.2 ns) | **+1.17 ns**, 0 fail | +6.83 ns | **+0.09 ns** | 0 |
+
+Slack includes 0.25 ns clock uncertainty and 5 % derating. At 50 MHz add 3.33 ns, so the first layout would miss 50 MHz as well (about -3.0 ns, calculated, not run). A setup violation in any corner fails the flow: we ran that check on the first layout and it stopped with "Setup violations found in nom_slow_1p08V_125C". With stock settings the GitHub build would be red.
+
+**Cause.** The flow sizes gates with 0.092 fF/um of wire, the technology file value. Our routed layout extracts at 0.183 fF/um (393 pF over 2.15 m of wire); half of that is coupling to neighbouring wires, which the first number leaves out. It also averages in TopMetal1, a layer TT designs cannot use. Gates came out too weak: one NOR gate alone took 2.5 ns.
+
+**Where 0.183 comes from.** It is measured on our own layout with the PDK's extraction rules. It is not a number the PDK publishes, and it was fixed before any run used it. A second layout, routed with different settings, extracts at 0.181. The CMOS5L rule file is a link to the SG13G2 one, so its accuracy for this metal stack is IHP's choice [verify].
+
+**Settings** (`src/config.json`; Khush approved them on 24 Dec):
+
+| Setting | Stock | Proposed | Why |
+|---|---|---|---|
+| `LAYERS_RC`, `SIGNAL_WIRE_RC_LAYERS`, `CLOCK_WIRE_RC_LAYERS` | not set | 0.183 fF/um, Metal2 to Metal4 | real wire load |
+| `PL_RESIZER_SETUP_SLACK_MARGIN` | 0.05 ns | 3.0 ns | placement reaches 2.3 ns, and routing then uses about 1.2 ns of it |
+| `PL_RESIZER_HOLD_SLACK_MARGIN` | 0.1 ns | 0.2 ns | routed hold slack goes from 0.03 to 0.09 ns |
+| `GRT_ADJUSTMENT`, `GRT_LAYER_ADJUSTMENTS` | 0.3, none | 0.17, half of Metal2 reserved | one stock run stopped with a routing error; Metal2 was overloaded and Metal4 almost empty |
+| `PL_TARGET_DENSITY_PCT` | 60 | 45 | cells spread out, routing converges |
+| `CLOCK_PERIOD` | 20 | 16.667 | D3 |
+
+The template invites changes to density and clock period, and the TT FAQ has users add their own lines to this file. No TT page found names the wire-load settings.
+
+**What the larger margins cost.** 34,617 cells instead of 31,715, and 47 % utilisation instead of 43 %. The new run reused the placement of the first one: the flow reads these two margins only in the timing repair step after the clock tree, so a run from the start should give the same result. That full run has not been done.
+
+**Checks on both tuned layouts.** Each line was run on each layout:
+
+| Check | Result |
+|---|---|
+| LVS (layout against netlist) | match |
+| Antenna, slew and load violations | 0 |
+| KLayout design rules, 359 rules, net tracing off | 0 violations |
+| NW.b and NW.b1, the two rules that need net tracing | pass by a stricter check: no NWell spacing under 1.8 um |
+| Routed netlist against the ISS, 6 random programs | match (no wire delays in this simulation) |
+| Routed netlist, 16 protocol tests | 16 pass |
+
+The design rule deck as TT ships it does not finish here, because it also traces every net. We ran it in a scratch copy with that part off. The other 9 of the 10 TT precheck checks pass on the first layout; they were not repeated on the second. Magic DRC did not finish in 45 minutes. The GitHub run covers both.
+
+**RTL variant, not adopted.** Choosing between PC and host address one clock early (a `fetch_addr` register) reaches 2.96 ns after placement, against 2.33 ns for the current RTL with the same settings; it was not routed. Earlier comparisons at smaller margins showed no gain. The first version had a real bug: the host read program memory back one clock late, and `test_imem_write_right_after_stop` caught it. The fixed version adds a second host address output (`addr_next`), and passes lint, 5 proofs, all 42 tests and 1,000 random programs. **Recommendation: leave the RTL as it is.** The settings alone give enough slack and the simpler fetch is easier to explain. The patch is kept in `repo2/proposed/fetch_addr_variant.patch` in case the GitHub run comes out worse.
+
+**Running one test alone.** `test_imem_write_right_after_stop` fails if it runs alone on a fresh simulation: the host port reads ahead by one word, and that word was never written, so the simulator returns X. With the whole file it passes, 20 of 20, because earlier tests filled the memory. The RTL is correct; the test should write the next word too.
+
+## What we took from others on AI-assisted RTL
+
+| Finding | Source | What we do |
+|---|---|---|
+| A checked, structured spec before any Verilog gave most of the gain, more than the debug loop | [arXiv 2607.18519](https://arxiv.org/pdf/2607.18519) | Settle isa.md first, then code |
+| Small blocks came out fine; the bugs were between modules (encodings, widths) | [arXiv 2512.00016](https://arxiv.org/html/2512.00016v1) | Compare the whole chip with a model in every clock |
+| Formal can pass while checking nothing; one Yosys version dropped `bind` modules silently | [arXiv 2607.28877](https://arxiv.org/pdf/2607.28877) | Properties are instantiated directly, not with `bind` |
+| A reviewer asked for problems always finds some; fixing all of them adds needless layers | [Claude Code docs](https://code.claude.com/docs/en/best-practices.md) | The stop rule above |
