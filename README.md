@@ -10,6 +10,19 @@ TOCK runs small programs that drive and read pins with cycle-exact timing, so on
 - Checked against a separate Python simulator on 1,004 random programs, with 0 mismatches
 - Not yet in silicon
 
+## My decisions
+
+I set the direction for TOCK: what it should do, what to leave out and when to stop changing it. AI did the research and laid out the options, and I made these calls. Full log: [`docs/decisions.md`](docs/decisions.md).
+
+| I chose | Over | Why |
+|---|---|---|
+| The fault slot as the headline feature | `MEASURE`, the pulse classifier | Other entries already had pulse features. `MEASURE` stays as a normal instruction |
+| 60 MHz with tuned flow settings | The stock template settings | With the stock settings a local run misses 60 MHz |
+| Two small engines with flip-flop program memory | An SRAM macro, a RISC-V core | The smallest design that shows flexibility. Tiny Tapeout's SRAM example was not proven in silicon |
+| Plain Verilog | Hardcaml | It is the language I am strongest in, with less tool risk |
+| A DHT22 sensor program written only after the RTL freeze | Writing it now | It tests whether the frozen chip can take on a protocol by software alone |
+| RTL freeze on 6 January 2027, submit 16 January | Freezing on 3 January | Three more days of verification |
+
 ## The fault slot in one example
 
 The UART transmitter is 7 instructions. Without editing it, arm the slot on one of them and send `a5 3c`:
@@ -94,4 +107,4 @@ cd test && make -B                                # RTL tests (needs Icarus and 
 
 ## AI use
 
-Claude (Anthropic) wrote most of the RTL, tools, tests and documentation. The author sets the goals and makes the main choices. Reviews so far are AI self-reviews, and no engineer has reviewed the design. The log of what was done and how it was checked is in [`docs/ai-log.md`](docs/ai-log.md).
+I used Claude (Anthropic) for the research and for most of the building: it wrote most of the RTL, tools, tests and documentation. I went through almost all of the RTL to understand how it works; I'm a student, not an RTL expert. The review rounds were done by AI, and no outside engineer has reviewed the design. Details are in [`docs/ai-log.md`](docs/ai-log.md).
