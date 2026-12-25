@@ -1,24 +1,39 @@
-# AI-use log
+# How I used AI on TOCK
 
-What Claude did, what Khush did, and what was checked, per session. This feeds the write-up's AI section.
+## My goal and my rules
 
-| Date | Claude did | Khush did | How it was checked |
-|---|---|---|---|
-| 2026-12-07 | Researched the field and wrote roadmap v1 (`ROADMAP.md`) | Set constraints; approved v1 with changes (6 h/week, novelty check, microcotb check); accepted the 13 defaults | Every limit is cited to a rules page or TT file; unconfirmed items are marked [verify] |
-| 2026-12-07 | Cloned LOOM, Wirelingo, Nuntius, PEA (+2 READMEs) and read their ISA docs (`docs/novelty-check.md`) | Chose the Pulse Classifier as the replacement signature | Commit hashes recorded; quotes cite file and line |
-| 2026-12-07 | Wrote `docs/isa.md` v0, `tools/tock_asm.py`, `tools/tock_iss.py`, `examples/uart_tx.tasm`, 39 unit tests, `docs/budget.md`, `docs/verification-plan.md`, `docs/decisions.md` | To review: isa.md (all), uart_tx_expected.md | pytest 39/39 pass; UART decoded by an independent decoder at 115200 and 9600. A test caught a spec subtlety (MEASURE alignment, bug log #1) |
-| 2026-12-23 | (Claude, Opus 5.6 then Sonnet 5.6) UART RX, SPI and I2C programs, device models, random generator, trace format, cocotb bench, formal drafts, isa.md v0.1 clarifications | Approved starting RTL; chose to split models by task | ISS tests and sigrok decode pass; bench run on a mock only; formal drafts not run against a design. Nothing reviewed by Khush yet |
-| 2026-12-23 | (Claude) Fault slot added to isa.md and the ISS from `research/fault_slot_spec.md`; crash tests on 10 public cores (`crash/`, `docs/crash-report.md`); capture proposal | Chose the fault slot (decision card) | ISS tests; every crash run checks its no-fault row first. RTL lockstep of the slot pending |
-| 2026-12-23 | (Claude, Opus 5.6) Wrote all RTL in `src/` (11 modules and the top level), formal properties and proofs, `test_host_port.py`, `test_long_counters.py`, area and timing estimates, two rounds of self-review (`docs/rtl-review.md`), module notes (`docs/rtl-notes.md`). The session had read the first ISS version before writing the RTL | Gave the go-ahead for RTL; asked for a review as a hardware engineer would do it; approved the fault slot. Has not reviewed the RTL yet | Lockstep against the ISS, directed, protocol and formal checks; numbers in `docs/rtl-review.md`. No hardening run yet |
-| 2026-12-23 | (Claude, Sonnet 5.6) Repeated the crash tests with the RTL in place of the simulator (`crash/crash_rtl.py`); updated the bug log, status table and measured area | Nothing new | 70 of 70 cells identical; each run checks its no-fault row; 127 tool tests pass. Not reviewed by Khush |
-| 2026-12-23 | (Claude, Opus 5.6) Planted 10 bugs in scratch copies (`test/run_mutations.py`), added `test_same_clock.py` for the two that were missed | Nothing yet | 8 of 10 caught at first, 10 of 10 after the added tests; `docs/rtl-review.md` |
-| 2026-12-23 | (Claude, Sonnet 5.6) Added flag-collision coverage bins and generator cases (`tools/tock_rand.py`); recorded the mutation-test numbers | Nothing new | 139/139 bins on the ISS; RTL lockstep 1,004 seeds, 0 mismatches; flag bug now fails random lockstep, divider-restart bug still needs the directed test; 127 tool tests pass. Not reviewed by Khush |
-| 2026-12-24 | (Claude, Sonnet 5.6) Overnight: 7 more crash-test cores; fault-position and rate sweep on the simulator and RTL; three behaviours confirmed without TOCK (`findings.md`); DHT22 sensor model and empty testbench; gate-level adaptation of `test_directed.py`; isa.md section 9 closed (D25) | Asked for unattended overnight work | 17 cores pass their no-fault run; main report 119/119 identical on RTL; sweep 2751/2758, the 7 differences at tolerance edges; 133 tool tests. Two harness bugs found and fixed on the way. Not reviewed by Khush |
-| 2026-12-24 | (Claude, Opus 5.6) Ran the Tiny Tapeout flow on TOCK in the cloud through routing; found the wire load was underestimated and proposed `src/config.json` changes; tried one RTL change and dropped it; answered isa.md section 9 | Nothing yet; the settings wait for approval | Routed timing in all three corners, 0 routing violations, 6 random programs on the routed netlist; `docs/rtl-review.md` "Routed timing". Not the GitHub run |
-| 2026-12-24 | (Claude, Sonnet 5.6) Copied the routed timing results into `budget.md` and `decisions.md` D3, D25 | Nothing | Numbers copied from `rtl-review.md`, not rerun by this session |
-| 2026-12-24 | (Claude, Sonnet 5.6) Scripted and rehearsed the first push; write-up draft v0.2 (diagram, worked examples, crash tables, ISA card) | Asked for work to keep running; nothing reviewed yet | 43/43 tests in RTL and on a synthesised netlist; the walk-through program checked on the simulator |
-| 2026-12-24 | (Claude, Opus 5.6) Ran the transistor-level design rules on the routed layout; raised two layout margins and routed again; tested an RTL variant in a scratch copy | Asked for work to keep running while away; nothing reviewed yet | 0 design rule violations with net tracing off; slow corner +1.17 ns; 6 random programs and 16 protocol tests on the routed netlist. A directed test caught a read-back bug in the first version of the variant; `src/` unchanged. Not the GitHub run |
-| 2026-12-24 | (Claude, Sonnet 5.6) Updated routed timing in `budget.md` and D3; fixed a directed test that failed when run alone | Nothing | The fixed test run alone, then the whole file (20 of 20) |
-| 2026-12-24 | (Claude, Sonnet 5.6) M0 part A: toolchain, docs and the template example at 8x4 pushed for a first flow run | Created the repo, turned on Pages, gave access | GitHub run: gds, gl_test, viewer, docs, test, unit passed |
-| 2026-12-24 | (Claude, Sonnet 5.6) M0 part B: TOCK RTL, tests, README, pinout and the tuned `src/config.json` pushed | Approved the settings and the 6 Jan freeze | Tool tests run locally; on GitHub: gds, precheck, gl_test (43/43), test, unit and docs passed |
-| 2026-12-25 | (Claude, Sonnet 5.6) README reworked with a fault-slot example, template text removed from the test README and info.yaml comments | Asked for a clean competition README | `examples/run_fault_demo.py` run on the simulator; info.yaml values unchanged |
+I set out to enter the Jane Street protocol emulator competition on about 6 hours of my own time a week (D10). I directed the project and used Claude (Anthropic) to do the bulk of the engineering. My rules for it: keep the RTL simple enough that I can explain it line by line, automate whatever can be automated, and disclose the AI use.
+
+## My decisions
+
+I used AI to lay out options and weigh pros and cons, then made these calls. Alternatives are in [`decisions.md`](decisions.md).
+
+| Date | I decided | Instead of |
+|---|---|---|
+| 7 Dec | To approve the roadmap only with changes: 6 h/week, and a novelty check first | The first roadmap |
+| 7 Dec | `MEASURE` (pulse classifier) as the signature feature | The condition-LUT idea, which other entries already had |
+| 23 Dec | To start the RTL, with reviews from a hardware engineer's point of view | Waiting until I had reviewed the specification |
+| 23 Dec | The fault slot as the headline (D21) | `MEASURE` as the headline |
+| 23 Dec | A stronger model for design and reviews, a faster one for tests and docs | One model for everything |
+| 24 Dec | Tuned flow settings for 60 MHz | The stock template settings |
+| 24 Dec | RTL freeze on 6 Jan (D18) | 3 Jan |
+
+## What I checked myself
+
+As of 25 Dec I have not reviewed the RTL, the specification or the test results line by line. I set up the repository, asked for the README to be rewritten, and merged the first pull request.
+
+## What Claude did, and how it was checked
+
+| Work (dates) | What Claude did | How it was checked |
+|---|---|---|
+| Research and plan (7 Dec) | Roadmap; read other public entries' specs | Limits cited to the rules or Tiny Tapeout files; commit hashes recorded |
+| Specification and tools (7, 23 Dec) | `isa.md`, assembler, simulator, example programs, unit tests | Unit tests; UART, SPI and I2C against independent device models. A test caught a timing subtlety in `MEASURE` |
+| RTL (23 Dec) | All of `src/`, formal properties, two rounds of self-review. The session that wrote the RTL had read the first version of the simulator | 1,004 random programs with 0 mismatches; directed and protocol tests; 5 blocks proved; 10 planted bugs, 8 caught at first and 10 after added tests |
+| Fault slot and crash tests (23, 24 Dec) | Fault slot; crash tests on 17 public cores; DHT22 sensor model | Every run checks its no-fault case first. 119 of 119 results the same on RTL; sweep 2,751 of 2,758, the rest at tolerance edges. Two test-harness bugs found and fixed |
+| Layout and timing (24 Dec) | Found the wire load was underestimated; proposed the settings; tried an RTL change and dropped it | Local routing in all corners; design rules; routed-netlist tests |
+| GitHub build (24 Dec) | Pushed the design | Tiny Tapeout build, precheck and 43 of 43 gate-level tests passed on GitHub |
+| Documents (7 to 25 Dec) | README, design notes, decision log, write-up draft, this log | Numbers traced to the file that records them |
+
+Some work ran unattended, including overnight on 24 Dec. Some design questions were settled by Claude without asking me (D25). All reviews so far are AI self-reviews, and no engineer has reviewed the design.
+
+The earlier session-by-session log is in the git history of this file.
