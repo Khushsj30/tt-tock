@@ -33,6 +33,15 @@ module tb ();
       .rst_n  (rst_n)
   );
 
+  // +record=FILE: one line per clk with every pin, for replay_main.cpp and sigrok_check.py.
+  // Taken at the rising edge, before any flop changes: exactly what the flops sample.
+  reg [8*200-1:0] record_name;
+  integer record_file = 0;
+  initial if ($value$plusargs("record=%s", record_name)) record_file = $fopen(record_name, "w");
+  always @(posedge clk)
+    if (record_file != 0 && rst_n !== 1'bx)
+      $fwrite(record_file, "%h\n", {7'b0, rst_n, ui_in, uio_in, uo_out, uio_out, uio_oe});
+
 `ifdef MOCK
 `include "mock/taps.vh"
 `elsif GL_TEST

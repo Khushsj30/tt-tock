@@ -26,19 +26,20 @@ Goal: every claim in the write-up is backed by a test that judges can rerun from
 | 11 | Post-freeze flexibility | DHT22 program written after the `rtl-freeze` tag against a DHT22 model written from its datasheet; zero RTL changes | passes in RTL and GL; effort log published | cocotb | MUST |
 | 12 | Silicon-ready | The same tests packaged for the TT MicroPython SDK (microcotb). The capture unit as the post-fab "scope" | scripts run against the RTL through the same host API | TT SDK | STRETCH (plan documented in any case) |
 
-### Status on 2026-12-23
+### Status on 2026-12-25
 
 | Layer | State |
 |---|---|
-| 1 tool tests | 127 pass |
+| 1 tool tests | 133 pass |
 | 2 lockstep | complete RTL: 1,004 random programs (new flag-collision cases), 0 mismatches |
-| 3 directed instruction tests | fault slot, same-clock and host port tests pass on the RTL (23 of 23); the full opcode-by-field sweep is not written |
+| 3 directed instruction tests | fault slot, same-clock and host port tests pass. `test/test_instructions.py`: all 4,096 op and operand values, every field with side-set 0/1/2 and delay 0/max, all 13 stall kinds entered and left, 0 mismatches. Fault slot and capture are off in this sweep |
 | 4 protocols | 16 of 16 pass on the RTL |
-| 5 sigrok | passes on ISS traces; not run on RTL waveforms |
+| 5 sigrok | passes on ISS traces and on RTL pad waveforms (`test/test_sigrok_rtl.py`, 7 of 7: UART TX, SPI modes 0-3, I2C 100 and 400 kHz). Needs sigrok-cli, so it skips in GitHub CI |
+| 6 pulse classifier | `test/test_measure.py`: 5 of 5, every threshold one tick either side |
 | 7 formal | 5 of 5 blocks proved by k-induction |
-| 8 gate level | synthesised netlist only (6 random programs, 16 protocol tests); not placed and routed |
+| 8 gate level | GitHub `gl_test` on the placed and routed netlist: 43 of 43 (24 Dec, commit 84e98d3). The new layer 3 tests (3 rounds only) and layer 6 tests pass on a locally routed netlist; not run on GitHub yet |
 | 9 mutation | 10 planted bugs: 8 caught at first, 10 of 10 after adding `test/test_same_clock.py` (table in `rtl-review.md`) |
-| 10 coverage | 139 of 139 functional bins hit over 1,000 seeds on the ISS; Verilator line coverage not run |
+| 10 coverage | 139 of 139 functional bins hit over 1,000 seeds on the ISS. RTL (`test/coverage/`, Verilator 5.020): 166 of 166 lines, 114 of 114 branches, 2,611 of 2,690 signal bits; the 79 left are fixed at 0 by the design. Verilator 5.054 run directly by the programs session: 301 of 301 lines |
 | 11 | sensor model (`test/dht22_model.py`, from the Aosong AM2302 manual) self-tested; `test/test_dht22.py` skips until the program exists; no program before `rtl-freeze` |
 | 12 | not started |
 
