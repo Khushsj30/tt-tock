@@ -20,7 +20,7 @@ The calls I made. Alternatives are in [`decisions.md`](decisions.md).
 
 ## AI use
 
-I used Claude (Anthropic) for the research and for most of the building: it wrote most of the RTL, tools, tests and documentation. I went through almost all of the RTL to understand it. The review rounds were done by AI, and no outside engineer has reviewed the design. Some work ran unattended, and some design questions were settled without me (D25).
+I used Claude (Anthropic) for the research and for most of the building: it wrote most of the RTL, tools, tests and documentation. I went through almost all of the RTL to understand how it works; I'm a student, not an RTL expert. The review rounds were done by AI, and no outside engineer has reviewed the design. Some work ran unattended, and some design questions were settled without me (D25).
 
 ## The work and how it was verified
 

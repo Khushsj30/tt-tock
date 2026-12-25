@@ -107,4 +107,4 @@ cd test && make -B                                # RTL tests (needs Icarus and 
 
 ## AI use
 
-I used Claude (Anthropic) for the research and for most of the building: it wrote most of the RTL, tools, tests and documentation. I went through almost all of the RTL to understand it. The review rounds were done by AI, and no outside engineer has reviewed the design. Details are in [`docs/ai-log.md`](docs/ai-log.md).
+I used Claude (Anthropic) for the research and for most of the building: it wrote most of the RTL, tools, tests and documentation. I went through almost all of the RTL to understand how it works; I'm a student, not an RTL expert. The review rounds were done by AI, and no outside engineer has reviewed the design. Details are in [`docs/ai-log.md`](docs/ai-log.md).
