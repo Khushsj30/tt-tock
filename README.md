@@ -12,7 +12,7 @@ TOCK runs small programs that drive and read pins with cycle-exact timing, so on
 
 ## My decisions
 
-The calls I made, with the reason on record for each. Full log: [`docs/decisions.md`](docs/decisions.md).
+I set the direction for TOCK: what it should do, what to leave out and when to stop changing it. AI did the research and laid out the options, and I made these calls. Full log: [`docs/decisions.md`](docs/decisions.md).
 
 | I chose | Over | Why |
 |---|---|---|
@@ -107,4 +107,4 @@ cd test && make -B                                # RTL tests (needs Icarus and 
 
 ## AI use
 
-I set the direction and made the decisions above. I used Claude (Anthropic) as a tool to weigh options and to build: it wrote most of the RTL, tools, tests and documentation, and I went through almost all of the RTL to understand it. The review rounds were done by AI, and no outside engineer has reviewed the design. Details are in [`docs/ai-log.md`](docs/ai-log.md).
+I used Claude (Anthropic) for the research and for most of the building: it wrote most of the RTL, tools, tests and documentation. I went through almost all of the RTL to understand it. The review rounds were done by AI, and no outside engineer has reviewed the design. Details are in [`docs/ai-log.md`](docs/ai-log.md).
