@@ -13,6 +13,7 @@ import cocotb
 import bench as B
 import test_chip_protocols as C
 import test_targets as T
+import test_usb as U
 from tock_vcd import write_vcd
 
 SIGROK = shutil.which("sigrok-cli")
@@ -100,3 +101,15 @@ async def test_i2c_target_decodes(dut):
     assert data == [T.W, 0x10, 0xDE, T.R, 0x81, 0x7E, 0x22], got
     assert marks == ["Start", "ACK", "ACK", "ACK", "Start repeat", "ACK", "ACK", "NACK", "Stop",
                      "Start", "NACK", "Stop"], got
+
+
+@cocotb.test(skip=not SIGROK)
+async def test_usb_decodes(dut):
+    """Low-speed USB transmit: sigrok finds the packets, removes the stuffed bits, checks the CRCs."""
+    rows = await run(U.send(dut, U.PACKETS[:4], engines=1))
+    lines = [uio >> 4 & 3 for _, uio in rows]
+    got = decode({"dp": [x & 1 for x in lines], "dm": [x >> 1 for x in lines]},
+                 "usb_signalling:dp=dp:dm=dm:signalling=low-speed,usb_packet", "usb_packet")
+    assert [x for x in got if x.startswith(("SETUP ", "DATA", "ACK"))] == [
+        "SETUP ADDR 0 EP 0", "DATA0 [ 80 06 00 01 00 00 12 00 ]", "ACK", "DATA1 [ FF FF FF FF ]"], got
+    assert not any("rror" in x for x in got), got

@@ -4,7 +4,7 @@
 
 An entry for the [Jane Street Protocol Emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/), built for Tiny Tapeout IHP (SG13CMOS5L, shuttle TTIHP27a, 8x4 tiles). This is an independent student project, not affiliated with or endorsed by Jane Street.
 
-TOCK runs small programs that drive and read pins with cycle-exact timing, so one chip can speak UART, SPI, I2C and other protocols, as the controller or as the device. Its **fault slot** then runs the same program, unchanged, with one chosen fault at one chosen moment, to see how the device on the other end reacts.
+TOCK runs small programs that drive and read pins with cycle-exact timing, so one chip can speak UART, SPI and I2C, as the controller or as the device, and send and receive low-speed USB packets. Its **fault slot** then runs the same program, unchanged, with one chosen fault at one chosen moment, to see how the device on the other end reacts.
 
 - Built by the Tiny Tapeout flow at 60 MHz: precheck passes, and all 50 gate-level tests pass ([details](#status))
 - Checked against a separate Python simulator on 1,004 random programs, with 0 mismatches

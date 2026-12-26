@@ -10,6 +10,8 @@ The numbers below were measured on the Python simulator at 60 MHz, against the d
 | `i2c_controller` | 23 | O2 SCL, O3 SDA | 100/400 kHz, ACK/NACK, repeated START, clock stretching |
 | `spi_target` | 15 | I4 MOSI, O5 MISO, I6 SCK, I7 CS | mode 0, any frame length, frames cut in mid-byte |
 | `i2c_target` | 64 | O4 SDA, O5 SCL | own 7-bit address, 100/400 kHz, read, write, repeated START, stretches the clock while the host is busy |
+| `usb_ls_tx` | 21 | O4 D+, O5 D- | low-speed USB packets, 1.5 Mbit/s: SYNC, NRZI, bit stuffing, end of packet |
+| `usb_ls_rx` | 31 | I4 D+, I5 D- | low-speed USB packets: bit clock recovery, NRZI, stuffed bits removed, end of packet, missing stuffed bit reported |
 
 **UART RX baud tolerance:** a sender off by -4.0 % to +3.5 % is received correctly at 115200 baud (swept in 0.5 % steps, back-to-back bytes, 8 edge phases).
 
@@ -50,3 +52,26 @@ Not covered: multi-controller arbitration. The hardware does not stop on a NACK;
 | SPI target, back-to-back answers | 4 words are queued; beyond that the host must refill in time |
 | I2C target | fills all 64 words. No general call, no 10-bit address |
 | A controller that goes silent in mid-byte | the engine waits until the host restarts it, because WAIT has no timeout. The SPI target recovers when CS rises |
+
+## Low-speed USB, one packet at a time
+
+Low-speed USB is 1.5 Mbit/s on two wires. `usb_ls_tx` and `usb_ls_rx` do the line coding on the chip, one engine each. The host computes and checks the CRC (`usb_token`, `usb_data` in `examples/protocols.py`), because the engines have no XOR.
+
+| Job | Done by |
+|---|---|
+| SYNC, NRZI, bit stuffing and unstuffing, end of packet, bit clock recovery | the programs |
+| CRC5, CRC16, deciding what to answer | the host |
+
+How the receiver finds the bit clock: after each edge it waits 25 clks, then runs `MEASURE` for at most 31. If the line changes in that time the bit was a 0, and timing starts again from that edge. If `MEASURE` times out, a whole bit passed without a change, so it was a 1.
+
+| Receiver limit (simulator, 36 packets, many with stuffed bits) | Value |
+|---|---|
+| Sender clock error | -4 % to +5 % accepted, -5 % and +6 % not (1 % steps, 3 edge phases). USB allows ±1.5 % |
+| Edge jitter, with ±1.5 % clock error | every edge moved by up to ±5 clks (83 ns) at random |
+| Host | a byte arrives every 5.3 us and only 4 words are queued, so SPI speed is the limit. At 7.5 MHz SCK (simulation only) every packet size works. At 5 MHz, the most `isa.md` advises on a board, packets of up to 7 bytes work (4 data bytes, such as a mouse report), with 40 idle bits after each; 11-byte packets can lose data |
+
+The mark at the end of a packet only says that the bit stuffing was right. The host must check PID and CRC (`usb_valid`); they also catch bytes lost to a full FIFO. Bus resets and keep-alives are not reported. The transmitter needs a new word every 10.7 us; if one comes late the line holds its level and the packet is broken.
+
+`test/test_usb.py` runs both programs on the RTL, in lockstep with the simulator. sigrok's USB decoder reads the transmitted packets and accepts both CRCs. With the fault slot, the transmitter leaves out one stuffed bit; the receiver reports it, and the next packet arrives intact.
+
+What this is not: a complete USB device or host. A USB device must answer within a few bit times. Here the host decides every answer, and reading one word over SPI already takes 4.3 us, about 6 bit times. Nothing was tested with a real USB port, and the pins are plain 3.3 V logic, not USB transceivers.

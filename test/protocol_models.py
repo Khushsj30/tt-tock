@@ -8,6 +8,7 @@ ISS, the assembler or anything in examples/. The same objects run under pytest
 Every model has step(...) called once per clk cycle with the pad levels of that
 cycle, and collects rule violations in .errors (empty = clean).
 """
+import random
 
 
 # ---------------------------------------------------------------- UART ----
@@ -159,6 +160,85 @@ class SpiController:
     def step(self, miso):
         """MISO of this clk -> (cs, sck, mosi) for the next one."""
         return self.gen.send(miso)
+
+
+# ------------------------------------------------------- low-speed USB ----
+USB_J, USB_K, USB_SE0 = 2, 1, 0                       # {D-, D+}; USB 2.0 section 7.1.7
+
+
+class UsbSender:
+    """Drives low-speed packets. packets: byte lists, or raw strings of J, K and 0 (= SE0), one per
+    bit. bit_clk is a real number; every edge moves by up to jitter clks, at random."""
+
+    def __init__(self, packets, bit_clk, t0, gap_bits=8, jitter=0, seed=0):
+        rnd = random.Random(seed)
+        self.segs, t = [], float(t0)
+        for p in packets:
+            for s in p if isinstance(p, str) else self.encode(p):
+                self.segs.append((t + rnd.uniform(-jitter, jitter), {"J": USB_J, "K": USB_K, "0": USB_SE0}[s]))
+                t += bit_clk
+            self.segs.append((t, USB_J))
+            t += gap_bits * bit_clk
+        self.end, self.t, self.i = t, 0, -1
+
+    @staticmethod
+    def encode(data):
+        bits, line, ones, out = [0] * 7 + [1] + [b >> i & 1 for b in data for i in range(8)], "J", 0, ""
+        for b in bits:
+            if not b:
+                line = "K" if line == "J" else "J"
+            out += line
+            ones = ones + 1 if b else 0
+            if ones == 6:
+                line, ones = "K" if line == "J" else "J", 0
+                out += line
+        return out + "00J"
+
+    def step(self):
+        while self.i + 1 < len(self.segs) and self.segs[self.i + 1][0] <= self.t:
+            self.i += 1
+        self.t += 1
+        return USB_J if self.i < 0 else self.segs[self.i][1]
+
+
+class UsbMonitor:
+    """Low-speed receiver that measures the time between line changes. .packets = lists of bytes;
+    .errors = rule violations, including any edge more than tol clks off the bit grid."""
+
+    def __init__(self, bit_clk, tol=2):
+        self.bit, self.tol, self.t, self.line, self.since = bit_clk, tol, 0, USB_J, None
+        self.runs, self.packets, self.errors = None, [], []
+
+    def step(self, line):
+        if line != self.line:
+            if self.runs is None and line == USB_K:
+                self.runs = []                        # start of packet
+            elif self.runs is not None:
+                n = round((self.t - self.since) / self.bit)
+                if abs(self.t - self.since - n * self.bit) > self.tol:
+                    self.errors.append(f"t={self.t}: edge off the grid by {self.t - self.since - n * self.bit:.1f}")
+                self.runs.append((self.line, n))
+                if self.line == USB_SE0:
+                    self._packet(line)
+                    self.runs = None
+            self.line, self.since = line, self.t
+        self.t += 1
+
+    def _packet(self, after):
+        *runs, (_, se0) = self.runs
+        if se0 != 2 or after != USB_J:
+            self.errors.append(f"t={self.t}: end of packet: SE0 for {se0} bits, then {after}")
+        bits, stuffed = [], False
+        for _, n in runs:                             # a run is one 0, then n - 1 ones
+            if n > 7:
+                self.errors.append(f"t={self.t}: {n - 1} ones in a row")
+            bits += [1] * (n - 1) if stuffed else [0] + [1] * (n - 1)
+            stuffed = n == 7
+        if stuffed:
+            self.errors.append(f"t={self.t}: no stuffed bit before the end of packet")
+        if bits[:8] != [0] * 7 + [1] or len(bits) % 8:
+            self.errors.append(f"t={self.t}: bad SYNC or length: {len(bits)} bits")
+        self.packets.append([int("".join(map(str, bits[i:i + 8][::-1])), 2) for i in range(8, len(bits) - 7, 8)])
 
 
 # ----------------------------------------------------------------- I2C ----
