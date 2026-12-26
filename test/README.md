@@ -10,6 +10,12 @@ cocotb tests that drive the chip through its pins. The same files run on the RTL
 | `test_host_port.py` | Host SPI port: unrelated clock, cut frames |
 | `test_long_counters.py` | Counter limits |
 | `test_same_clock.py` | Two events in one clock |
+| `test_instructions.py` | Every instruction encoding, with every side-set mode, delay and stall |
+| `test_measure.py` | MEASURE at each threshold, one tick either side |
+| `test_registers.py` | Every configuration bit, all 16 capture records, long pulses |
+| `test_stop_meets_halt.py` | Host stop in the clock of a HALT |
+| `test_sigrok_rtl.py` | sigrok decodes the UART, SPI and I2C pins (skips without `sigrok-cli`) |
+| `coverage/` | Line coverage, and a replay of every pin in Verilator |
 | `test_dht22.py` | Skipped until the program is written, after the RTL freeze |
 
 ## Run
@@ -20,4 +26,5 @@ Needs Icarus Verilog and `pip install -r requirements.txt`.
 make -B                 # RTL
 make -B GATES=yes       # gate level: put the netlist from the gds run here as gate_level_netlist.v
 ./run_lockstep.sh 1000 4   # 1,000 random programs on 4 jobs
+make PLUSARGS=+record=pins.txt && bash coverage/run_coverage.sh out pins.txt   # coverage
 ```

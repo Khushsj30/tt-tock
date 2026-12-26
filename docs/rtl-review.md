@@ -1,6 +1,6 @@
 # RTL and spec review log
 
-Written by Claude, 23 Dec 2026. **These are self-reviews by the same AI that wrote the RTL, done from three assumed viewpoints. No engineer from any company, and no other person, has reviewed this design.** The viewpoints: a hardware engineer who judges the design (clear, correct, cycle-exact), a verification engineer (what is not tested) and a physical design engineer (area, timing, reset, precheck).
+Written by Claude, 23 Dec 2026. **These are self-reviews by the same AI that wrote the RTL, done from three assumed viewpoints. No outside engineer has reviewed the design. The author, a student and not an RTL expert, went through almost all of the RTL to understand how it works.** The viewpoints: a hardware engineer who judges the design (clear, correct, cycle-exact), a verification engineer (what is not tested) and a physical design engineer (area, timing, reset, precheck).
 
 Stop rule: end when a round finds no correctness, timing or verification problem. Style is not a reason for another round.
 
@@ -31,7 +31,7 @@ Stop rule: end when a round finds no correctness, timing or verification problem
 | # | Viewpoint | Finding | Result |
 |---|---|---|---|
 | 13 | Verification | Random runs last 3,000 clocks, so no 16-bit counter ever reached its limit | `test_long_counters.py`: MEASURE timeout at 0xFFFF, slowest divider, capture time stamp at 0xFFFF, in lockstep. Passes |
-| 14 | Physical | 60 MHz is borderline in the slow corner | **Closed on 24 Dec for the local run of the TT flow**: 60 MHz passes every corner with changed flow settings, see "Routed timing". The first GitHub run must confirm it |
+| 14 | Physical | 60 MHz is borderline in the slow corner | **Closed on 24 Dec for the local run of the TT flow**: 60 MHz passes every corner with changed flow settings, see "Routed timing". Confirmed by the GitHub run the same day |
 
 Round 2 found no wrong behaviour in the RTL.
 
@@ -52,9 +52,31 @@ Tools: Icarus 12.0, Verilator 5.020, cocotb 2.1.0, Yosys 0.71, SymbiYosys. Numbe
 | Formal, k-induction (holds for all inputs, no depth limit) | 5 of 5 blocks: timing contract, FIFO, fault slot, pins released, pin mapper |
 | Gate level, **synthesised netlist, not placed and routed** | 6 random programs match the ISS at the pins; 16 of 16 protocol tests pass (Icarus 12, cell timing checks removed) |
 
-Not checked yet: the GitHub hardening run, TT precheck and metastability. Local routing, hold timing and gate level are under "Routed timing".
+The GitHub hardening run and TT precheck pass (24 Dec, commit 84e98d3). The input synchronisers are checked in "Clock crossing"; how often a flop goes metastable is not calculated. Local routing, hold timing and gate level are under "Routed timing".
 
 How independent is the lockstep? The ISS was written without reading the RTL. The other direction is weaker: the session that wrote the RTL had read the first ISS version (7 Dec) before it started. It wrote the RTL from isa.md and did not read later ISS versions, except for trace printouts while debugging.
+
+## Checks added before the freeze (25 Dec 2026)
+
+`src/` is unchanged: none of these found a bug in the RTL.
+
+| Check | Result |
+|---|---|
+| `test_instructions.py`: all 4,096 opcode and operand values, reserved ones included, in lockstep with the ISS | 4,020 complete at least once. The other 76 cannot complete: 64 HALT encodings, and 12 `WAIT 1` on inputs that always read 0. They have their own test |
+| Same test: 63 opcode and field pairs (all except HALT) x 0, 1, 2 side-set pins x no delay, longest delay | all 378 reached |
+| Same test: 13 kinds of stall (WAIT by source and polarity, PUSH, PULL, autopush, autopull, MEASURE) | all entered and left |
+| `test_measure.py`: every threshold, one tick either side, two dividers, equal and wrongly ordered thresholds, full FIFO | 5 of 5 pass |
+| `test_registers.py`: every configuration bit, all 16 capture records with times up to 0xFFFE, 8-bit WAIT PAT, long pulses | 4 of 4 pass |
+| `test_stop_meets_halt.py`, `test_sigrok_rtl.py` (written by the programs session) | 1 of 1, 7 of 7 pass |
+| `test_instructions.py` (first 3 rounds only) and `test_measure.py` on the locally routed netlist | 2 of 2, 5 of 5 pass |
+| RTL coverage (`test/coverage/`, Verilator 5.020) | 166 of 166 lines, 114 of 114 branches, 2,611 of 2,690 signal bits |
+| The same recordings replayed in Verilator | 6,184,504 clocks, every output pin equal to Icarus |
+
+The 79 signal bits never seen to change are fixed at 0 by the design: unused bits of read-back values, inputs I[13] to I[15], and the top bit of half the divider. The first coverage run also listed real holes, now closed: no test had read capture records 8 to 15, stored a time above 63 clocks and read it back, or set some bits of PAT and T_MID.
+
+The full default list, run once in one simulation as GitHub does: 62 of 62 tests pass in about 7 minutes.
+
+**Clock crossing.** Traced in the locally routed netlist (`r30`, 24 Dec), pin by pin: each of the 16 input pins drives exactly one flop, that flop drives exactly one second flop, and only buffers, inverters or delay cells lie on the way. No logic sees a pin before the second flop. `rst_n` reaches only the two flops of the reset synchroniser. The layout tool put delay cells between the two flops to fix hold time, which takes a little of the settling time. The PDK gives no metastability figures, so the failure rate is not calculated.
 
 ## Planted bugs (mutation test)
 
@@ -161,7 +183,21 @@ The template invites changes to density and clock period, and the TT FAQ has use
 | Routed netlist against the ISS, 6 random programs | match (no wire delays in this simulation) |
 | Routed netlist, 16 protocol tests | 16 pass |
 
-The design rule deck as TT ships it does not finish here, because it also traces every net. We ran it in a scratch copy with that part off. The other 9 of the 10 TT precheck checks pass on the first layout; they were not repeated on the second. Magic DRC did not finish in 45 minutes. The GitHub run covers both.
+The design rule deck as TT ships it does not finish here, because it also traces every net. We ran it in a scratch copy with that part off. The other 9 of the 10 TT precheck checks pass on the first layout; they were not repeated on the second. Magic DRC did not finish in 45 minutes. The GitHub run covered both, see below.
+
+**GitHub run (24 Dec, commit 84e98d3, LibreLane 3.1.0, same settings).** The numbers are from the job logs.
+
+| | Local run | GitHub run |
+|---|---|---|
+| Slow corner slack at 60 MHz | +1.17 ns | about +1.68 ns (from the reported 66.7 MHz maximum clock) |
+| Typical corner slack | +6.83 ns | about +7.18 ns (from 105.4 MHz) |
+| Setup, hold, slew and load checks | pass | pass |
+| LVS, antenna | pass | pass |
+| Magic DRC | did not finish | pass |
+| TT precheck with the full KLayout deck, net tracing on | not finished | pass (deck took 45 min) |
+| Gate-level tests | 16 of 16 protocol tests | 43 of 43 |
+
+The log table cuts off the exact slack values, so the slack is computed from the maximum clock and exact hold slack is not known, only that no corner fails.
 
 **RTL variant, not adopted.** Choosing between PC and host address one clock early (a `fetch_addr` register) reaches 2.96 ns after placement, against 2.33 ns for the current RTL with the same settings; it was not routed. Earlier comparisons at smaller margins showed no gain. The first version had a real bug: the host read program memory back one clock late, and `test_imem_write_right_after_stop` caught it. The fixed version adds a second host address output (`addr_next`), and passes lint, 5 proofs, all 42 tests and 1,000 random programs. **Recommendation: leave the RTL as it is.** The settings alone give enough slack and the simpler fetch is easier to explain. The patch is kept in `repo2/proposed/fetch_addr_variant.patch` in case the GitHub run comes out worse.
 
