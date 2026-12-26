@@ -1,6 +1,6 @@
 # Area, timing and pin budget
 
-Fill in the **Measured** columns from each hardening run (GitHub Actions `gds` job artifacts: `runs/wokwi/final/metrics.csv` or the LibreLane report [verify exact path on first run]). Every estimate is labelled; nothing here is a measured number yet.
+Estimates are labelled. Measured numbers come from the runs listed in section 3.
 
 ## 1. Fixed limits (sources)
 
@@ -27,7 +27,7 @@ Rule of thumb used for the estimates: combinational area ≈ 1.5-2.5× flop area
 | PAT config × 2 | 2 × 16 | 1,700 | | | |
 | Config registers × 2 | 2 × 100 | 10,400 | | 24,388 | bases, counts, shiftctrl, wrap, own |
 | Capture unit, 16 × 32 | 512 + 40 | 28,700 | | 45,914 | depth is a parameter (decisions D10: 16) |
-| Host SPI + flags + ctrl | about 80 | 4,200 | | 3,871 | |
+| Host SPI, flags, control | about 80 | 4,200 | | 3,871 | |
 | Synchronizers + output regs | about 64 | 3,300 | | | |
 | Fault slot × 2 (added 23 Dec) | | | | 5,692 | isa.md 4b |
 | Pin mapper × 4 | | | | 9,340 | |
@@ -47,13 +47,13 @@ after placement on 8x4. Cells per block were not reported.
 | IMEM read mux → decode → X/Y/ISR update | 16.67 ns | | register the fetch (not done: fetch stays combinational, D25) |
 | Pin rotators (IN_BASE / OUT_BASE) → PINVAL | 16.67 ns | | pre-rotate on config write |
 | MEASURE comparators (3 × 16-bit) | 16.67 ns | | compare against the registered count |
-| Host SPI decode → register write | 16.67 ns | | already multi-cycle by design (SCK ≤ clk/4) | 3,871 
+| Host SPI decode → register write | 16.67 ns | | already multi-cycle by design (SCK ≤ clk/4) |
 
 | Run | Date | Commit | Clock | WNS typ | WNS slow | Utilisation | Cells | Notes |
 |---|---|---|---|---|---|---|---|---|
 | M0 trivial | | | 50 MHz | | | | | flow sanity |
 | Complete RTL, local Yosys + OpenROAD | 23 Dec | not committed | 60 MHz | +5.93 ns | -0.15 ns | 33 % | 20,921 | **estimate, before clock tree and routing** |
-| Complete RTL, local TT flow (LibreLane 3.1.0rc1), routed | 24 Dec | not committed | 60 MHz | +6.83 ns | +1.17 ns | 47 % | 34,617 | hold +0.09 ns; setup margin 3.0, hold margin 0.2. Needs the settings in `repo2/proposed/config.json` (approved by Khush 24 Dec). Not the GitHub run |
+| Complete RTL, local TT flow (LibreLane 3.1.0rc1), routed | 24 Dec | not committed | 60 MHz | +6.83 ns | +1.17 ns | 47 % | 34,617 | hold +0.09 ns; setup margin 3.0, hold margin 0.2. Uses the settings now in `src/config.json`. Not the GitHub run |
 | Template example at 8x4 (M0 part A), GitHub run | 24 Dec | 56bfe1c | 50 MHz | n/a | n/a | n/a | n/a | `gds` job 49 min. Numbers are in the `GDS_logs` artifact, which the cloud session could not download |
 | Complete RTL, GitHub run (LibreLane 3.1.0) | 24 Dec | 84e98d3 | 60 MHz | Fmax 105.4 MHz (+7.2 ns) | Fmax 66.7 MHz (+1.7 ns) | 46.7 % (placement) | n/a | 0 violations; precheck and gl_test (43/43) pass. `gds` 2 h 10 min, gl_test 1 h 36 min, precheck 47 min. Slack is computed from Fmax |
 
@@ -73,15 +73,3 @@ still empty. 50 MHz remains the fallback clock (decisions D3).
 | `uo_out[0]-[6]` | engine outputs O8-O14 (`uo_out[4]` = demo-board UART TX path) |
 | `uo_out[7]` | host MISO |
 | `uio[0]-[7]` | engine bidir O0-O7 / I0-I7 (Pmod SPI/I2C/UART rows per TT pinouts) |
-
-## 5. Khush hours budget (decisions D10)
-
-| Week | Planned | Actual | Main use |
-|---|---|---|---|
-| W0 | 3 | | setup, review isa.md |
-| W1 | 6 | | review RTL v0, first harden numbers |
-| W2 | 4 | | phone review only |
-| W3 | 6 | | verification review, freeze |
-| W4 | 6 | | DHT22 review, write-up draft |
-| W5 | 6 | | final checks, submit |
-| **Total** | **31** | | 20,921 (3,719 flops) | **347,000** 

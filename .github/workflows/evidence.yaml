@@ -1,0 +1,41 @@
+# The long checks behind the README table. Too slow for every push, so they run when the
+# chip, its tests or its proofs change, or by hand (Actions > evidence > Run workflow).
+name: evidence
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/*.v'
+      - 'formal/**'
+      - 'tools/*.py'
+      - 'test/*.py'
+      - 'test/*.sh'
+      - '.github/workflows/evidence.yaml'
+jobs:
+  evidence:
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [lockstep, formal, planted-bugs]
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the tools
+        run: bash scripts/setup_tools.sh --cloud
+      - name: Run
+        shell: bash
+        run: |
+          . ~/.venvs/tock/bin/activate
+          case ${{ matrix.check }} in
+            lockstep)     ./test/run_lockstep.sh 1004 4 | tee out.md ;;
+            formal)       cd formal
+                          ~/.local/bin/formal sby -f tock.sby | tee log
+                          grep -o 'tock_[a-z]*\] DONE (.*' log | tee ../out.md
+                          [ "$(grep -c 'DONE (PASS' ../out.md)" = 5 ] ;;
+            planted-bugs) python3 test/run_mutations.py "$RUNNER_TEMP/bugs" 4 | tee out.md ;;
+          esac
+      - if: always()
+        run: |
+          { echo "### ${{ matrix.check }}"; echo; cat out.md; } >> "$GITHUB_STEP_SUMMARY"

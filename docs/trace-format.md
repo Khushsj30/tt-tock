@@ -27,8 +27,6 @@ The lockstep test does not write files: it packs the same columns into one vecto
 | add or remove traced state | `COLUMNS` in `tock_trace.py`, then `test/taps.vh` |
 | try the RTL before an instruction exists | `EXCLUDE="name" make`, or `--exclude name` |
 
-`measure` is under review, so nothing new depends on it.
-
 ## Running
 
 ```sh

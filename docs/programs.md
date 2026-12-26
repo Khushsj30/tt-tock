@@ -1,15 +1,15 @@
 # Example programs: what was measured
 
-All numbers below come from the ISS (no RTL yet), at 60 MHz, against the device models in `test/protocol_models.py`. sigrok-cli 0.7.2 decodes UART TX, SPI (all modes) and I2C to the same bytes.
+The numbers below were measured on the Python simulator at 60 MHz, against the device models in `test/protocol_models.py`. The same programs also pass on the RTL and on the gate-level netlist (`test/test_chip_protocols.py`). sigrok-cli 0.7.2 decodes UART TX, SPI (all modes) and I2C to the same bytes.
 
 | Program | Words | Pins | Result |
 |---|---|---|---|
 | `uart_tx` | 7 | O12 | 115200 and 9600 |
-| `uart_rx` | 11 | I8 | 9600, 115200, 1 MBd; framing error, glitch, overflow |
+| `uart_rx` | 10 | I8 | 9600, 115200, 1 MBd; framing error, glitch, overflow |
 | `spi_cpha0` / `spi_cpha1` | 9 / 9 | O0-O1, I2, O3 | modes 0-3 |
 | `i2c_controller` | 23 | O2 SCL, O3 SDA | 100/400 kHz, ACK/NACK, repeated START, clock stretching |
 
-**UART RX baud tolerance:** a sender off by -4.0 % to +3.5 % is received correctly (swept in 0.5 % steps, back-to-back bytes, 8 edge phases).
+**UART RX baud tolerance:** a sender off by -4.0 % to +3.5 % is received correctly at 115200 baud (swept in 0.5 % steps, back-to-back bytes, 8 edge phases).
 
 **SPI limits:** SCK = 60 MHz / (4 × DIV).
 

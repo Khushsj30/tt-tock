@@ -6,7 +6,7 @@ An entry for the [Jane Street Protocol Emulator ASIC competition](https://blog.j
 
 TOCK runs small programs that drive and read pins with cycle-exact timing, so one chip can speak UART, SPI, I2C and other protocols. Its **fault slot** then runs the same program, unchanged, with one chosen fault at one chosen moment, to see how the device on the other end reacts.
 
-- Built by the Tiny Tapeout flow at 60 MHz: precheck passes, and all 43 gate-level tests pass ([details](#status))
+- Built by the Tiny Tapeout flow at 60 MHz: precheck passes, and all 50 gate-level tests pass ([details](#status))
 - Checked against a separate Python simulator on 1,004 random programs, with 0 mismatches
 - Not yet in silicon
 
@@ -31,7 +31,7 @@ The UART transmitter is 7 instructions. Without editing it, arm the slot on one 
 |---|---|---|
 | none | | `a5 3c` |
 | `FLIP` data bit 3 | the data `out`, 4th run | `ad 3c` |
-| `LATE` data bit 3 by 5/8 of a bit | the data `out`, 4th run | `4d 3c` |
+| `LATE`: hold data bit 3 back by 5/8 of a bit; everything after it slips too | the data `out`, 4th run | `4d 3c` |
 | `FLIP` the stop bit | the stop `set`, 1st run | `a5` with a bad stop bit, then `fe` |
 
 Run it yourself: `python3 examples/run_fault_demo.py` (simulator, no hardware). Patching the program instead would break every pass through that instruction, not the one you choose. The fault fires once and disarms. Two registers set it up: which instruction and how many runs to skip, then which fault.
@@ -41,7 +41,7 @@ Run it yourself: `python3 examples/run_fault_demo.py` (simulator, no hardware). 
 | Block | What it does |
 |---|---|
 | 2 engines | 16-bit instructions, 64 words of program memory each, fractional clock divider, TX and RX FIFOs. The programmer's model is derived from the RP2040 PIO |
-| `WAIT PAT` | Waits for a mask-and-match pattern on 8 pins (idea credited to the LOOM entry) |
+| `WAIT PAT` | Waits for a mask-and-match pattern on 8 pins (idea credited to [LOOM](https://github.com/rajesh963/loom-protocol-emulator)) |
 | `MEASURE` | Measures a pulse width and classifies it against thresholds, in one instruction |
 | Fault slot | `LATE` holds an instruction, `FLIP` inverts its pin write, `MUTE` drops it, `STOP` halts the engine |
 | Capture unit | Records pin changes with time stamps |
@@ -64,15 +64,15 @@ input pins --> 2-flop synchroniser --> engines and capture unit
 
 ## Status
 
-"Local" means run in a development session, not by GitHub Actions. GitHub results are from 24 Dec 2026, commit 84e98d3. The badges above show the runs on the main branch.
+"Local" means run in a development session, not by GitHub Actions. GitHub results are from 26 Dec 2026, commit 5c7c31f. The badges above show the runs on the main branch.
 
 | Check | Result | Where it ran |
 |---|---|---|
 | Chip build (GDS) at 8x4, clock target 60 MHz | passed, no setup violations | GitHub |
 | Highest clock the build reports | 66.7 MHz slow corner (1.08 V, 125 C), 105.4 MHz typical | GitHub |
 | Tiny Tapeout precheck | passed | GitHub |
-| Gate-level tests on the built netlist | 43 of 43 pass | GitHub |
-| RTL tests (cocotb, Icarus) | pass | GitHub |
+| Gate-level tests on the built netlist | 50 of 50 pass | GitHub |
+| RTL tests (cocotb, Icarus) | 62 of 62 pass | GitHub |
 | Random programs, RTL against a separate Python simulator | 1,004 programs, 0 mismatches | Local |
 | Formal proofs (SymbiYosys, k-induction) | 5 of 5 blocks | Local |
 | Size | about 47 % of the 8x4 tile area | GitHub |
