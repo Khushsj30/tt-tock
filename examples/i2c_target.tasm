@@ -1,0 +1,105 @@
+; i2c_target.tasm: I2C target (device side) with its own 7-bit address, open drain.
+; Runs at divider 1. ADDR_LO = address bits 3..0, ADDR_HI = address bits 6..4.
+;
+; Pins: SDA, then SCL one above it. External pull-ups needed.
+; Host config (examples/protocols.py: setup_i2c_target):
+;   IN_BASE = JMP_PIN = SDA; OUT_BASE = SDA, OUT_COUNT = 1; SET_BASE = SCL, SET_COUNT = 1
+;     -> 'out/mov pindirs' moves SDA only, 'set pindirs' moves SCL only
+;   PAT: SDA and SCL both high. SHIFTCTRL: IN left, OUT right, no autopush/autopull
+; PINVAL stays 0 from restart: direction 1 = pull low, 0 = release.
+;
+; Host side: every byte the target takes gives one RX word: first the address byte (bit 0 = 1
+; for a read), then the data written to it. For a read, push one word per byte: the byte with
+; its bits inverted (1 = pull low) and in reverse order (protocols.i2c_answer). The target stretches the clock until the host has made room or sent the byte.
+; A STOP or repeated START that ends a write sets shared flag 0.
+;
+; START and STOP are looked for in the first bit of each data byte, where a correct controller
+; sends them. If a controller goes silent in mid-byte, the host must restart the engine.
+
+.define SCL 1               ; relative to IN_BASE = SDA
+.define ADDR_LO 0
+.define ADDR_HI 5
+
+.program i2c_target
+.wrap_target
+idle:
+    wait 1 pat              ; both lines high
+    wait 0 pat         [3]  ; one of them fell
+    mov osr, pins
+    out x, 2
+    set y, 2
+    jmp x!=y, idle          ; a START is SDA low while SCL is still high
+start:
+    wait 0 pin SCL
+    mov isr, null
+    set y, 7
+addr:
+    wait 1 pin SCL
+    in pins, 1
+    wait 0 pin SCL
+    jmp y--, addr
+    mov osr, isr            ; compare the address, 4 and 3 bits
+    out null, 1
+    out x, 4
+    set y, ADDR_LO
+    jmp x!=y, idle
+    out x, 3
+    set y, ADDR_HI
+    jmp x!=y, idle
+    mov osr, isr
+    out x, 1                ; X = 1: the controller reads
+    jmp took
+
+data:                       ; the first data bit is in Y, get the other 7
+    in y, 1
+    set y, 6
+databit:
+    wait 1 pin SCL
+    in pins, 1
+    wait 0 pin SCL
+    jmp y--, databit        ; X is 0 here, so `took` goes on receiving
+took:                       ; a byte is in the ISR and SCL is low
+    mov pindirs, !null      ; ACK
+    set pindirs, 1          ; hold SCL low until the host takes the byte
+    push block
+    set pindirs, 0
+    wait 1 pin SCL          ; the ACK clock
+    wait 0 pin SCL
+    mov pindirs, null
+    jmp !x, receive
+
+send:
+    set pindirs, 1          ; hold SCL low until the host has sent a byte
+    pull block
+    set y, 7
+sendbit:
+    out pindirs, 1     [7]
+    set pindirs, 0
+    wait 1 pin SCL
+    wait 0 pin SCL
+    jmp y--, sendbit
+    mov pindirs, null       ; the controller answers
+    wait 1 pin SCL     [7]
+    jmp pin, idle           ; NACK: it has all it wants
+    wait 0 pin SCL
+    jmp send
+
+receive:                    ; first bit of a byte: a data bit, STOP or repeated START
+    wait 1 pin SCL
+    mov osr, pins
+    out y, 2                ; Y = SCL and SDA at the start of the high phase
+high:
+    mov osr, pins
+    out x, 2
+    jmp x!=y, change
+    jmp high
+change:
+    jmp !x, data            ; SCL fell, SDA 0 ...
+    jmp x--, next           ; (X is not 0, so this only counts down)
+next:
+    jmp !x, data            ; ... or SDA 1: a normal data bit
+    flag set, 0             ; SDA moved while SCL was high: the write is over
+    jmp x--, last
+last:
+    jmp !x, start           ; it fell: repeated START. Otherwise it rose: STOP
+.wrap

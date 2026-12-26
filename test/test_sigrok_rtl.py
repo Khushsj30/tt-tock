@@ -12,6 +12,7 @@ import cocotb
 
 import bench as B
 import test_chip_protocols as C
+import test_targets as T
 from tock_vcd import write_vcd
 
 SIGROK = shutil.which("sigrok-cli")
@@ -85,3 +86,17 @@ async def test_i2c_decodes(dut, bus_hz):
     got = decode(signals, "i2c:scl=scl:sda=sda:address_format=unshifted", "i2c")
     data = [int(x.split()[-1], 16) for x in got if x.startswith(("Data", "Address"))]
     assert data == [0xA0, 0x10, 0xDE, 0xA0, 0x10, 0xA1, 0xDE, 0x81, 0x42], got
+
+
+@cocotb.test(skip=not SIGROK)
+async def test_i2c_target_decodes(dut):
+    """TOCK as the I2C device: sigrok reads the bus, ACKs, STOPs and repeated START included."""
+    transfers = [[("W", T.ADDR, [0x10, 0xDE]), ("R", T.ADDR, 2)], [("W", 0x11, [])]]
+    _, _, rows = await T.i2c(dut, transfers, [0x81, 0x7E], 400e3)
+    got = decode({"scl": [r[0] for r in rows], "sda": [r[1] for r in rows]},
+                 "i2c:scl=scl:sda=sda:address_format=unshifted", "i2c=addr-data")
+    data = [int(x.split()[-1], 16) for x in got if x.startswith(("Data", "Address"))]
+    marks = [x for x in got if x in ("Start", "Start repeat", "Stop", "ACK", "NACK")]
+    assert data == [T.W, 0x10, 0xDE, T.R, 0x81, 0x7E, 0x22], got
+    assert marks == ["Start", "ACK", "ACK", "ACK", "Start repeat", "ACK", "ACK", "NACK", "Stop",
+                     "Start", "NACK", "Stop"], got
