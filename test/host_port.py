@@ -58,7 +58,8 @@ class HostPortModel:
             elif self.n % 16 == 0:
                 if self.write:
                     ev = (1, self.addr, self.sh)
-                self.addr = (self.addr + 1) & 0xFF
+                if not (self.write and self.addr in (0x20, 0x40)):   # a TX FIFO keeps the address
+                    self.addr = (self.addr + 1) & 0xFF
                 if not self.write:
                     ev = (0, self.addr, 0)          # fetch the next burst word
         self.prev = (sck, mosi, csn)

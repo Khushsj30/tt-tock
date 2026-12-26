@@ -2,7 +2,8 @@
 // Host port: SPI target, mode 0, MSB first (isa.md 6).
 //
 // Frame: 16 header bits {write, 7'b0, address}, then 16-bit data words. The address
-// goes up by one after every word.
+// goes up by one after every word, except when writing a TX FIFO: then it stays, so
+// one frame can fill the FIFO.
 //
 // sck, mosi and csn arrive here already synchronised, so SCK is treated as data and
 // everything runs on clk. The clock after the last bit of a header or data word,
@@ -32,6 +33,8 @@ module tock_spi (
 
   assign wdata = rx_shift;
 
+  wire tx_fifo_write = is_write && (addr == 8'h20 || addr == 8'h40);
+
   always @(posedge clk or negedge rst_n)
     if (!rst_n) begin
       sck_prev    <= 0;
@@ -54,7 +57,7 @@ module tock_spi (
 
       // A read needs its data right after the header, a write after each data word.
       access <= last_bit && (header_done || !rx_shift[14]);
-      if (access) addr <= addr + 8'd1;
+      if (access && !tx_fifo_write) addr <= addr + 8'd1;
       if (last_bit && !header_done) begin
         header_done <= 1;
         is_write    <= rx_shift[14];

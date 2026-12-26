@@ -14,6 +14,7 @@ cocotb tests that drive the chip through its pins. The same files run on the RTL
 | `test_targets.py` | TOCK as the SPI or I2C device, both ends on one chip, and a device with faults |
 | `test_usb.py` | Low-speed USB packets, sent and received, and one with a missing stuffed bit |
 | `test_board.py` | The demo board's loader (`board/tock_board.py`), unchanged, loading and running programs |
+| `test_eth10.py` | 10BASE-T frames sent at 10 Mbit/s, and FIFO bursts (proposed change D26) |
 | `test_measure.py` | MEASURE at each threshold, one tick either side |
 | `test_registers.py` | Every configuration bit, all 16 capture records, long pulses |
 | `test_stop_meets_halt.py` | Host stop in the clock of a HALT |

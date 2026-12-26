@@ -7,6 +7,7 @@ The numbers below were measured on the Python simulator at 60 MHz, against the d
 | `uart_tx` | 7 | O12 | 115200 and 9600 |
 | `uart_rx` | 10 | I8 | 9600, 115200, 1 MBd; framing error, glitch, overflow |
 | `spi_cpha0` / `spi_cpha1` | 9 / 9 | O0-O1, I2, O3 | modes 0-3 |
+| `eth10_tx` | 24 | O0 TX+, O1 TX- | 10BASE-T transmit, RTL only: frames of 60 to 1,514 bytes with correct FCS, link pulses, host clock up to about 1,600 ppm off |
 | `i2c_controller` | 23 | O2 SCL, O3 SDA | 100/400 kHz, ACK/NACK, repeated START, clock stretching |
 | `spi_target` | 15 | I4 MOSI, O5 MISO, I6 SCK, I7 CS | mode 0, any frame length, frames cut in mid-byte |
 | `i2c_target` | 64 | O4 SDA, O5 SCL | own 7-bit address, 100/400 kHz, read, write, repeated START, stretches the clock while the host is busy |
@@ -76,3 +77,5 @@ The mark at the end of a packet only says that the bit stuffing was right. The h
 `test/test_usb.py` runs both programs on the RTL, in lockstep with the simulator. sigrok's USB decoder reads the transmitted packets and accepts both CRCs. With the fault slot, the transmitter leaves out one stuffed bit; the receiver reports it, and the next packet arrives intact.
 
 What this is not: a complete USB device or host. A USB device must answer within a few bit times. Here the host decides every answer, and reading one word over SPI already takes 4.3 us, about 6 bit times. Loading the answer in advance and starting it with one register write saves time, but in simulation the host behind TOCK then still has to finish a register access in about 1.7 us, faster than the SPI port allows. Nothing was tested with a real USB port, and the pins are plain 3.3 V logic, not USB transceivers.
+
+**10BASE-T transmit** (`test/test_eth10.py`): the chip does the Manchester coding, the end-of-frame pulse and the link pulses. The host computes the FCS and sends the frame as one SPI burst at 10 MHz, the same rate as the wire. Not covered: receiving, collisions, the transformer and the line levels, and clock accuracy (the demo board's clock is not guaranteed within the 100 ppm of 10BASE-T, rules p.9).
