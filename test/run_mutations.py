@@ -4,7 +4,7 @@
     python3 test/run_mutations.py OUTDIR [jobs]
 
 Every bug goes into its own copy of the repo under OUTDIR. The real src/ is only read.
-Row 0 has no bug and must pass everything.
+Row 0 has no bug and must pass everything. The exit code is 1 if row 0 fails or a bug survives.
 """
 import os
 import shutil
@@ -81,6 +81,15 @@ def main():
              for t in FORMAL if got[n, "formal", t] != "pass"]
         print(f"| {n} | {bug[0]} | " + " | ".join(got[n, "sim", m] for m in SIM)
               + f" | {'CAUGHT (' + ', '.join(f) + ')' if f else 'pass'} |")
+
+    def results(n):
+        return {r for (m, _, _), r in got.items() if m == n}
+
+    survived = [n for n in range(1, len(BUGS)) if "CAUGHT" not in results(n)]
+    broken = [n for n in range(len(BUGS)) if "ERROR" in results(n)]
+    print(f"\n{len(BUGS) - 1 - len(survived)} of {len(BUGS) - 1} planted bugs caught")
+    if results(0) != {"pass"} or survived or broken:
+        sys.exit(f"row 0: {results(0)}, survived: {survived}, tool errors in rows: {broken}")
 
 
 if __name__ == "__main__":

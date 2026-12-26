@@ -2,7 +2,7 @@ project:
   title: "TOCK: reprogrammable protocol emulator"
   author: "Khush"
   discord:      ""
-  description: "Bit-bangs UART, SPI, I2C and protocols it was not designed for, and can fault them on demand"
+  description: "Runs small programs that speak UART, SPI, I2C and more, and can fault them on demand"
   language:     "Verilog"
   clock_hz: 60000000
 
