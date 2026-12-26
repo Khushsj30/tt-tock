@@ -1,0 +1,38 @@
+; spi_target.tasm: SPI target (device side), mode 0, 8-bit words, MSB first.
+;
+; Pins, in this order from MOSI: MOSI, MISO, SCK, CS. All three inputs must lie in the 8 pins
+; from IN_BASE, because WAIT PAT looks at those.
+; Host config (examples/protocols.py: setup_spi_target):
+;   IN_BASE = MOSI, JMP_PIN = CS, OUT_BASE = SET_BASE = MISO (count 1 each)
+;   PAT: SCK and CS both low. SHIFTCTRL: shift left both ways, thresholds 8, no autopush/autopull
+;
+; Host data: one word per answer byte, byte in the HIGH half. With an empty TX FIFO the
+; target answers 0xFF. One RX word comes back per received byte, in the low half.
+; The next answer is fetched when a byte ends, before the target can know that the frame ends
+; too. So a frame of n bytes uses n + 1 words: queue one filler word per frame, or load the
+; next answers after CS rises.
+; A frame cut in mid-byte: the partial byte is dropped, the next frame starts clean.
+
+.define SCK 2               ; relative to IN_BASE = MOSI
+.define CS 3
+
+.program spi_target
+    mov x, !null            ; answer 0xFF when the host has nothing to send
+.wrap_target
+idle:
+    set pindirs, 0          ; release MISO
+    wait 1 pin CS
+    out null, 16            ; mark the OSR empty: drops the word fetched ahead
+    mov isr, null           ; drops a partial byte
+    wait 0 pin CS
+    set pindirs, 1
+bit:
+    pull ifempty noblock    ; a new word every 8 bits
+    out pins, 1             ; MISO changes after the falling edge
+    wait 0 pat              ; SCK rises, or CS does
+    jmp pin, idle           ; it was CS: end of frame
+    in pins, 1
+    push iffull noblock     ; a full RX FIFO loses the byte and sets ERR.RX_OVF
+    wait 0 pin SCK
+    jmp bit
+.wrap

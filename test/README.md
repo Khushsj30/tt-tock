@@ -11,6 +11,7 @@ cocotb tests that drive the chip through its pins. The same files run on the RTL
 | `test_long_counters.py` | Counter limits |
 | `test_same_clock.py` | Two events in one clock |
 | `test_instructions.py` | Every instruction encoding, with every side-set mode, delay and stall |
+| `test_targets.py` | TOCK as the SPI or I2C device, both ends on one chip, and a device with faults |
 | `test_measure.py` | MEASURE at each threshold, one tick either side |
 | `test_registers.py` | Every configuration bit, all 16 capture records, long pulses |
 | `test_stop_meets_halt.py` | Host stop in the clock of a HALT |

@@ -16,6 +16,7 @@ CTRL, ERR, FLAGS = 0x00, 0x02, 0x03
 FIFO, FSTAT, DIV_INT, DIV_FRAC = 0x00, 0x01, 0x02, 0x03
 OUT_BASE, OUT_COUNT, SET_BASE, SET_COUNT = 0x04, 0x05, 0x06, 0x07
 SIDE, IN_BASE, JMP_PIN, SHIFTCTRL, WRAP, OWN = 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D
+PAT = 0x11
 ENG = (0x20, 0x40)
 IMEM = (0x80, 0xC0)
 HALT_WORD = 0xE0C0
@@ -79,6 +80,27 @@ def setup_spi(w, e, mode, div, cs=0):
 def spi_words(data):
     """TX FIFO words for one transfer."""
     return [8 * len(data) - 1] + [b << 8 for b in data]
+
+
+def setup_spi_target(w, e, mosi=4):
+    """MOSI, MISO, SCK, CS = four pins from `mosi`. Mode 0."""
+    return load(w, e, "spi_target",
+                {IN_BASE: mosi, JMP_PIN: mosi + 3, OUT_BASE: mosi + 1, OUT_COUNT: 1,
+                 SET_BASE: mosi + 1, SET_COUNT: 1, OWN: 0b10 << mosi, PAT: 0b1100,
+                 SHIFTCTRL: shiftctrl(push=8, pull=8)}, (1, 0))
+
+
+def setup_i2c_target(w, e, addr, sda=4):
+    """SDA = sda, SCL = sda + 1. addr: 7 bits."""
+    return load(w, e, "i2c_target",
+                {IN_BASE: sda, JMP_PIN: sda, OUT_BASE: sda, OUT_COUNT: 1, SET_BASE: sda + 1, SET_COUNT: 1,
+                 OWN: 0b11 << sda, PAT: 0b11 << 8 | 0b11, SHIFTCTRL: shiftctrl(OUT_RIGHT)},
+                (1, 0), {"ADDR_LO": addr & 15, "ADDR_HI": addr >> 4})
+
+
+def i2c_answer(byte):
+    """TX FIFO word for one byte that the I2C target sends: inverted, first bit in bit 0."""
+    return int(f"{byte ^ 0xFF:08b}"[::-1], 2)
 
 
 def setup_i2c(w, e, clk, bus_hz, scl=2):

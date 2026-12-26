@@ -69,6 +69,7 @@ How independent is the lockstep? The ISS was written without reading the RTL. Th
 | `test_registers.py`: every configuration bit, all 16 capture records with times up to 0xFFFE, 8-bit WAIT PAT, long pulses | 4 of 4 pass |
 | `test_stop_meets_halt.py`, `test_sigrok_rtl.py` (written by the programs session) | 1 of 1, 7 of 7 pass |
 | `test_instructions.py` (first 3 rounds only) and `test_measure.py` on the locally routed netlist | 2 of 2, 5 of 5 pass |
+| GitHub run with all of these (commit 0dbdfde) | gds and precheck pass, RTL tests 62 of 62, gate level 50 of 50 |
 | RTL coverage (`test/coverage/`, Verilator 5.020) | 166 of 166 lines, 114 of 114 branches, 2,611 of 2,690 signal bits |
 | The same recordings replayed in Verilator | 6,184,504 clocks, every output pin equal to Icarus |
 
@@ -159,7 +160,7 @@ Slack includes 0.25 ns clock uncertainty and 5 % derating. At 50 MHz add 3.33 ns
 
 **Settings** (`src/config.json`; Khush approved them on 24 Dec):
 
-| Setting | Stock | Proposed | Why |
+| Setting | Stock | Used | Why |
 |---|---|---|---|
 | `LAYERS_RC`, `SIGNAL_WIRE_RC_LAYERS`, `CLOCK_WIRE_RC_LAYERS` | not set | 0.183 fF/um, Metal2 to Metal4 | real wire load |
 | `PL_RESIZER_SETUP_SLACK_MARGIN` | 0.05 ns | 3.0 ns | placement reaches 2.3 ns, and routing then uses about 1.2 ns of it |
@@ -199,7 +200,7 @@ The design rule deck as TT ships it does not finish here, because it also traces
 
 The log table cuts off the exact slack values, so the slack is computed from the maximum clock and exact hold slack is not known, only that no corner fails.
 
-**RTL variant, not adopted.** Choosing between PC and host address one clock early (a `fetch_addr` register) reaches 2.96 ns after placement, against 2.33 ns for the current RTL with the same settings; it was not routed. Earlier comparisons at smaller margins showed no gain. The first version had a real bug: the host read program memory back one clock late, and `test_imem_write_right_after_stop` caught it. The fixed version adds a second host address output (`addr_next`), and passes lint, 5 proofs, all 42 tests and 1,000 random programs. **Recommendation: leave the RTL as it is.** The settings alone give enough slack and the simpler fetch is easier to explain. The patch is kept in `repo2/proposed/fetch_addr_variant.patch` in case the GitHub run comes out worse.
+**RTL variant, not adopted.** Choosing between PC and host address one clock early (a `fetch_addr` register) reaches 2.96 ns after placement, against 2.33 ns for the current RTL with the same settings; it was not routed. Earlier comparisons at smaller margins showed no gain. The first version had a real bug: the host read program memory back one clock late, and `test_imem_write_right_after_stop` caught it. The fixed version adds a second host address output (`addr_next`), and passes lint, 5 proofs, all 42 tests and 1,000 random programs. **Recommendation: leave the RTL as it is.** The settings alone give enough slack and the simpler fetch is easier to explain.
 
 **Running one test alone.** `test_imem_write_right_after_stop` fails if it runs alone on a fresh simulation: the host port reads ahead by one word, and that word was never written, so the simulator returns X. With the whole file it passes, 20 of 20, because earlier tests filled the memory. The RTL is correct; the test should write the next word too.
 

@@ -2,7 +2,7 @@
 
 Status: **draft v0.2, 2026-12-23** (v0 plus the clarifications in decisions D12-D15 and D20, plus the fault slot D21). This file is the single source of truth: the assembler (`tools/tock_asm.py`), the ISS (`tools/tock_iss.py`) and the RTL are all written from it. If any of them disagrees with this file, that is a bug in that code or in this file, never "the RTL is right". Every change gets a line in `docs/decisions.md`.
 
-Lineage: the programmer's model is derived from the RP2040 PIO (RP2040 datasheet ch. 3). The pattern WAIT is credited to LOOM's `waitp` (see `research/novelty_check.md`). The Pulse Classifier (`MEASURE`, section 4) is an ordinary instruction. The fault slot (section 4b) is the headline feature (decision D21).
+Lineage: the programmer's model is derived from the RP2040 PIO (RP2040 datasheet ch. 3). The pattern WAIT is credited to `waitp` in [LOOM](https://github.com/rajesh963/loom-protocol-emulator). The Pulse Classifier (`MEASURE`, section 4) is an ordinary instruction. The fault slot (section 4b) is the headline feature (decision D21).
 
 ---
 

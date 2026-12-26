@@ -21,12 +21,12 @@ The full list is in [`decisions.md`](decisions.md).
 | Bugs planted on purpose in the RTL | 10: tests caught 8 at first, all 10 after tests were added | Local |
 | Fault tests against 17 public receiver cores (harness not in this repository yet) | 119 of 119 results match between simulator and RTL; a wider sweep matches 2,751 of 2,758, the rest at timing tolerance edges | Local |
 | Tiny Tapeout build at 60 MHz and precheck | Passed, no setup violations | GitHub |
-| Gate-level tests on the placed and routed netlist | 43 of 43 pass | GitHub |
+| Gate-level tests on the placed and routed netlist | 50 of 50 pass | GitHub |
 
 Nothing has run on silicon.
 
 ## AI use
 
-I used Claude (Anthropic) throughout. Claude did the research, wrote most of the RTL, tools, tests and documentation, and settled some smaller design questions itself (D25). I went through almost all of the RTL to understand how it works; I'm a student, not an RTL expert. The review rounds were done by AI, and no outside engineer has reviewed the design.
+I used Claude (Anthropic, Opus 5.6 and Sonnet 5.6) throughout. Claude did the research, wrote most of the RTL, tools, tests and documentation, and settled some smaller design questions itself (D25). I went through almost all of the RTL to understand how it works; I'm a student, not an RTL expert. The review rounds were done by AI, and no outside engineer has reviewed the design. On 26 December four more AI reviewers, on a different model from the one that wrote the RTL, criticised the whole entry; the corrections they led to are in the git history.
 
 The earlier session-by-session log is in the git history of this file.

@@ -126,6 +126,41 @@ class SpiTarget:
         return self.miso
 
 
+class SpiController:
+    """Mode 0 controller. frames: lists of bytes, or (bytes, bits to send) to cut a frame short.
+    half: clks per SCK half period. .got = the bytes read in each frame."""
+
+    def __init__(self, frames, half, gap=100):
+        self.got, self.done = [], False
+        self.gen = self._run(frames, half, gap)
+        next(self.gen)
+
+    def _run(self, frames, half, gap):
+        miso = yield 1, 0, 0
+        for f in frames:
+            data, nbits = f if isinstance(f, tuple) else (f, 8 * len(f))
+            for _ in range(gap):
+                miso = yield 1, 0, 0
+            bits = []
+            for n in range(nbits):
+                mosi = data[n // 8] >> (7 - n % 8) & 1
+                for _ in range(half):
+                    miso = yield 0, 0, mosi
+                bits.append(miso)                     # the level just before the rising edge
+                for _ in range(half):
+                    miso = yield 0, 1, mosi
+            for _ in range(half):
+                miso = yield 0, 0, 0
+            self.got.append([int("".join(map(str, bits[i:i + 8])), 2) for i in range(0, nbits - 7, 8)])
+        self.done = True
+        while True:
+            yield 1, 0, 0
+
+    def step(self, miso):
+        """MISO of this clk -> (cs, sck, mosi) for the next one."""
+        return self.gen.send(miso)
+
+
 # ----------------------------------------------------------------- I2C ----
 class OpenDrainLine:
     """Wired-AND line with a pull-up: falls at once, rises rise_clk after the last release."""
@@ -226,6 +261,95 @@ class I2cTarget:
                 self.mem[self.ptr] = self.sh; self.ptr = (self.ptr + 1) & 0xFF
             self.taken += 1
         return ok
+
+
+class I2cController:
+    """transfers: lists of ("W", addr, bytes) or ("R", addr, count), joined by repeated START and
+    ended by STOP. Waits for a stretched clock. .log = ("W", acks) or ("R", address ack, bytes).
+    A NACK ends the transfer."""
+
+    def __init__(self, transfers, clk_hz, bus_hz):
+        s = I2C_SPEC[bus_hz]
+        c = {k: int(v * clk_hz / 1e9 * 1.05) + 2 for k, v in s.items()}
+        self.low, self.high = c["period"] - c["tHIGH"], c["tHIGH"]
+        self.su_sta, self.hd_sta, self.su_sto, self.buf = c["tSU_STA"], c["tHD_STA"], c["tSU_STO"], c["tBUF"]
+        self.log, self.done, self.stretched = [], False, 0
+        self.gen = self._run(transfers)
+        next(self.gen)
+
+    def _hold(self, n, scl_low, sda_low):
+        for _ in range(n):
+            self.bus = yield scl_low, sda_low
+
+    def _rise(self, sda_low):
+        """Release SCL and wait until it is high."""
+        n = 0
+        while True:
+            self.bus = yield False, sda_low
+            if self.bus[0]:
+                break
+            n += 1
+        self.stretched = max(self.stretched, n)
+
+    def _bit(self, b):
+        yield from self._hold(self.low // 4, True, self.sda_low)     # hold the old bit a little
+        self.sda_low = not b
+        yield from self._hold(self.low - self.low // 4, True, self.sda_low)
+        yield from self._rise(self.sda_low)
+        yield from self._hold(self.high // 2, False, self.sda_low)
+        got = self.bus[1]
+        yield from self._hold(self.high - self.high // 2, False, self.sda_low)
+        return got
+
+    def _byte(self, b, ack):
+        got = 0
+        for i in range(7, -1, -1):
+            got = got << 1 | (yield from self._bit(b >> i & 1))
+        return got, (yield from self._bit(ack))
+
+    def _start(self, repeated):
+        if repeated:
+            yield from self._hold(self.low, True, False)
+            yield from self._rise(False)
+            yield from self._hold(self.su_sta, False, False)
+        self.sda_low = True
+        yield from self._hold(self.hd_sta, False, True)
+
+    def _run(self, transfers):
+        self.bus = (1, 1)
+        self.sda_low = False
+        for parts in transfers:
+            yield from self._hold(self.buf, False, False)
+            for n, (kind, addr, arg) in enumerate(parts):
+                yield from self._start(n > 0)
+                _, nack = yield from self._byte(addr << 1 | (kind == "R"), 1)
+                if kind == "R":
+                    data = []
+                    for i in range(arg if not nack else 0):
+                        data.append((yield from self._byte(0xFF, i == arg - 1))[0])
+                    self.log.append(("R", not nack, data))
+                else:
+                    acks = [not nack]
+                    for b in arg:
+                        if nack:
+                            break
+                        _, nack = yield from self._byte(b, 1)
+                        acks.append(not nack)
+                    self.log.append(("W", acks))
+                if nack:
+                    break
+            yield from self._hold(self.low, True, True)              # STOP
+            yield from self._rise(True)
+            yield from self._hold(self.su_sto, False, True)
+            self.sda_low = False
+        yield from self._hold(self.buf, False, False)
+        self.done = True
+        while True:
+            yield False, False
+
+    def step(self, scl, sda):
+        """Bus levels of this clk -> (scl_low, sda_low) for the next one."""
+        return self.gen.send((scl, sda))
 
 
 # NXP UM10204 rev 7.0, table 11, minimum times in ns.
