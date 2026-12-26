@@ -7,6 +7,7 @@ The numbers below were measured on the Python simulator at 60 MHz, against the d
 | `uart_tx` | 7 | O12 | 115200 and 9600 |
 | `uart_rx` | 10 | I8 | 9600, 115200, 1 MBd; framing error, glitch, overflow |
 | `spi_cpha0` / `spi_cpha1` | 9 / 9 | O0-O1, I2, O3 | modes 0-3 |
+| `eth10_tx` | 24 | O0 TX+, O1 TX- | 10BASE-T transmit, RTL only: frames of 60 to 1,514 bytes with correct FCS, link pulses, host clock up to about 1,600 ppm off |
 | `i2c_controller` | 23 | O2 SCL, O3 SDA | 100/400 kHz, ACK/NACK, repeated START, clock stretching |
 
 **UART RX baud tolerance:** a sender off by -4.0 % to +3.5 % is received correctly at 115200 baud (swept in 0.5 % steps, back-to-back bytes, 8 edge phases).
@@ -36,3 +37,5 @@ Real boards add pad and mux delay (about 10 ns round trip, rules p.8), so use DI
 | tBUF | 18450 / 4700 | 4567 / 1300 |
 
 Not covered: multi-controller arbitration. The hardware does not stop on a NACK; the host checks each result word before sending the next.
+
+**10BASE-T transmit** (`test/test_eth10.py`): the chip does the Manchester coding, the end-of-frame pulse and the link pulses. The host computes the FCS and sends the frame as one SPI burst at 10 MHz, the same rate as the wire. Not covered: receiving, collisions, the transformer and the line levels, and clock accuracy (the demo board's clock is not guaranteed within the 100 ppm of 10BASE-T, rules p.9).

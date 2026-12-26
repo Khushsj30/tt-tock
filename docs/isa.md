@@ -391,7 +391,7 @@ bits 15-0  : write data (write) / don't care (read)
 ```
 
 - **Read.** After the 16th SCK rising edge (address complete), the target latches `reg[A]` and drives its bit 15 on MISO after the 16th falling edge, then bits 14..0 on the following falling edges. The host samples on rising edges 17-32.
-- **Burst.** If CSn stays low after 32 bits, the next 16 bits are data for address `A+1` (same direction), and so on. This loads a 64-word program in one frame. The header is sent once.
+- **Burst.** If CSn stays low after 32 bits, the next 16 bits are data for address `A+1` (same direction), and so on. This loads a 64-word program in one frame. The header is sent once. Exception: a write burst that is at a TX FIFO address (0x20 or 0x40) stays there, so one frame can carry any number of FIFO words, 16 SCK each. Nothing stops the host from overfilling the FIFO (6.2), so it must not send faster than the program takes the words. Reads always move on.
 - A frame cut short (CSn high mid-word) discards the partial word.
 
 ### 6.1 Address map (8-bit)

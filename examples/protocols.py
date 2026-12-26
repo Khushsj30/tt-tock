@@ -6,6 +6,7 @@ ISS, or the cocotb SPI host driver. Nothing here depends on the simulator.
 """
 import os
 import sys
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
@@ -87,6 +88,21 @@ def setup_i2c(w, e, clk, bus_hz, scl=2):
                 {SET_BASE: scl, SET_COUNT: 1, OUT_BASE: scl + 1, OUT_COUNT: 1, IN_BASE: scl + 1,
                  OWN: 0b11 << scl, SHIFTCTRL: shiftctrl()},
                 divider(clk, 20 * bus_hz))
+
+
+def setup_eth10_tx(w, e, tx=0):
+    """10BASE-T transmit at 60 MHz: TX+ = tx, TX- = tx + 1 (uio pins)."""
+    return load(w, e, "eth10_tx", {"SIDE_BASE": tx, SET_BASE: tx, SET_COUNT: 2, OWN: 0b11 << tx,
+                                   SHIFTCTRL: shiftctrl(OUT_RIGHT | AUTOPULL)}, (1, 0))
+
+
+def eth_words(frame):
+    """TX FIFO words for one Ethernet frame (addresses, type, data): adds padding, FCS and preamble."""
+    frame = bytes(frame).ljust(60, b"\0")
+    wire = b"\x55" * 7 + b"\xd5" + frame + zlib.crc32(frame).to_bytes(4, "little")
+    bits = 8 * len(wire)
+    wire += b"\0" * (len(wire) % 2)
+    return [bits - 1] + [wire[i] | wire[i + 1] << 8 for i in range(0, len(wire), 2)]
 
 
 def i2c_word(byte=0xFF, start=False, stop=False, ack=1):

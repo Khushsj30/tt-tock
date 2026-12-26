@@ -1,0 +1,48 @@
+; eth10_tx.tasm: 10BASE-T transmitter. The chip does the Manchester coding, the end-of-frame
+; pulse and the link pulses. The host sends preamble, frame and FCS (examples/protocols.py).
+;
+; 60 MHz, divider 1: one bit is 6 ticks, 3 per half.
+; Side-set drives the pair: 1 = TX+ high, 2 = TX- high, 0 = idle.
+;
+; The trick: `out pc, 1` jumps to address 0 or 1, so the data bit itself picks the code
+; that sends it. A 0 is high then low, a 1 is low then high.
+;
+; FIFO: first (number of bits - 1), then the bits, 16 per word, first bit in bit 0.
+; Host config: OUT_DIR right, AUTOPULL on. RUN starts at address 0, so the program first
+; goes through a bit and an end of frame. The pins are still released then, so nobody sees it.
+
+.program eth10_tx
+.side_set 2
+    jmp zero            side 1 [2]  ; address 0: first half of a 0
+    jmp one             side 2 [2]  ; address 1: first half of a 1
+zero:
+    jmp y--, next0      side 2 [1]  ; second half of a 0; Y = bits still to send
+    jmp end             side 2
+next0:
+    out pc, 1           side 2
+one:
+    jmp y--, next1      side 1 [1]  ; second half of a 1
+    jmp end             side 1
+next1:
+    out pc, 1           side 1
+end:                                ; end of frame: pair high for 350 ns, then idle
+    set x, 4            side 1
+hold:
+    jmp x--, hold       side 1 [3]
+    set pindirs, 0b11   side 0      ; the pins are released until here
+    set x, 0            side 0
+idle:                               ; 15 ticks a pass, 65,536 passes = 16.4 ms
+    pull noblock        side 0 [3]  ; an empty FIFO gives X = 0
+    mov x, osr          side 0 [3]
+    jmp !x, wait        side 0 [2]
+    mov y, osr          side 0      ; a frame: Y = bits - 1
+    out null, 16        side 0      ; mark the OSR empty, so the next `out` pulls
+    set x, 31           side 0      ; wait 256 ticks: the host gets about 2 words ahead, so
+lead:                               ; its clock may be a little slower or faster than ours
+    nop                 side 0 [3]
+    jmp x--, lead       side 0 [3]
+    out pc, 1           side 0      ; first bit
+wait:
+    jmp y--, idle       side 0 [3]
+    nop                 side 1 [3]  ; link pulse, 6 ticks = 100 ns
+    jmp idle            side 1 [1]
