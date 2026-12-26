@@ -34,6 +34,10 @@ The UART transmitter is 7 instructions. Without editing it, arm the slot on one 
 | `LATE`: hold data bit 3 back by 5/8 of a bit; everything after it slips too | the data `out`, 4th run | `4d 3c` |
 | `FLIP` the stop bit | the stop `set`, 1st run | `a5` with a bad stop bit, then `fe` |
 
+![UART pin with no fault and with three faults](docs/fault_demo.svg)
+
+Shaded: where the pin differs from the first row. `!` marks a bad stop bit. The picture is drawn from the simulator (`examples/draw_fault_demo.py`).
+
 Run it yourself: `python3 examples/run_fault_demo.py` (simulator, no hardware). Patching the program instead would break every pass through that instruction, not the one you choose. The fault fires once and disarms. Two registers set it up: which instruction and how many runs to skip, then which fault.
 
 ## What is inside
