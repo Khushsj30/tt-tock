@@ -49,6 +49,7 @@ Not covered: multi-controller arbitration. The hardware does not stop on a NACK;
 |---|---|
 | SPI target, answering | SCK up to 3.75 MHz (16 clks per bit), simulated, no pad delay |
 | SPI target, receiving only | SCK up to 7.5 MHz, the fastest tried |
+| SPI target, chip select | CS must be low at least 8 clks (133 ns) before the first SCK edge, 9 if the controller runs on another clock. Later than that and the first answer bit is wrong |
 | SPI target, back-to-back answers | 4 words are queued; beyond that the host must refill in time |
 | I2C target | fills all 64 words. No general call, no 10-bit address |
 | A controller that goes silent in mid-byte | the engine waits until the host restarts it, because WAIT has no timeout. The SPI target recovers when CS rises |
@@ -74,4 +75,4 @@ The mark at the end of a packet only says that the bit stuffing was right. The h
 
 `test/test_usb.py` runs both programs on the RTL, in lockstep with the simulator. sigrok's USB decoder reads the transmitted packets and accepts both CRCs. With the fault slot, the transmitter leaves out one stuffed bit; the receiver reports it, and the next packet arrives intact.
 
-What this is not: a complete USB device or host. A USB device must answer within a few bit times. Here the host decides every answer, and reading one word over SPI already takes 4.3 us, about 6 bit times. Nothing was tested with a real USB port, and the pins are plain 3.3 V logic, not USB transceivers.
+What this is not: a complete USB device or host. A USB device must answer within a few bit times. Here the host decides every answer, and reading one word over SPI already takes 4.3 us, about 6 bit times. Loading the answer in advance and starting it with one register write saves time, but in simulation the host behind TOCK then still has to finish a register access in about 1.7 us, faster than the SPI port allows. Nothing was tested with a real USB port, and the pins are plain 3.3 V logic, not USB transceivers.
