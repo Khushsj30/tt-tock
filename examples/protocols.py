@@ -37,8 +37,8 @@ def divider(clk, tick_hz):
 
 
 def load(w, e, name, regs, div, defines=None):
-    """Load examples/<name>.tasm into engine e and write its registers."""
-    with open(os.path.join(HERE, name + ".tasm")) as f:
+    """Load examples/<name>.tasm, or any path that ends in .tasm, into engine e and write its registers."""
+    with open(name if name.endswith(".tasm") else os.path.join(HERE, name + ".tasm")) as f:
         img = assemble(f.read(), defines)
     # unloaded IMEM is random on silicon, so every unused word becomes HALT (isa.md 6.5).
     # After loading a new program into a stopped engine, restart it (CTRL bit 2 + e) before running.
@@ -136,11 +136,22 @@ def setup_usb_ls_rx(w, e, dp=4):
                  SHIFTCTRL: shiftctrl(IN_RIGHT | OUT_RIGHT | AUTOPUSH, push=8)}, (1, 0))
 
 
+def setup_ws2812(w, e, clk, pin=12):
+    return load(w, e, "ws2812", {"SIDE_BASE": pin, OWN: 1 << pin, SHIFTCTRL: shiftctrl(AUTOPULL)}, divider(clk, 12e6))
+
+
+def ws2812_words(pixels):
+    """FIFO words for (r, g, b) pixels. An odd number of bytes is filled up with a 0."""
+    data = [v for r, g, b in pixels for v in (g, r, b)]
+    data += [0] * (len(data) % 2)
+    return [hi << 8 | lo for hi, lo in zip(data[::2], data[1::2])]
+
+
 def usb_crc(bits, width, poly):
     """USB CRC5 (poly 0x05) or CRC16 (0x8005) of a list of bits, as an integer to send LSB first."""
     top, crc = 1 << width - 1, (1 << width) - 1
     for b in bits:
-        crc = crc << 1 & 2 * top - 1 ^ (poly if b ^ (crc >= top) else 0)
+        crc = ((crc << 1) & (2 * top - 1)) ^ (poly if b ^ (crc >= top) else 0)
     return int(f"{crc ^ 2 * top - 1:0{width}b}"[::-1], 2)
 
 

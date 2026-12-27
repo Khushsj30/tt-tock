@@ -21,12 +21,12 @@ Rule of thumb used for the estimates: combinational area ≈ 1.5-2.5× flop area
 |---|---|---|---|---|---|
 | IMEM 2 × 64 × 16 | 2,048 | 106,500 | | 154,764 | plus a 64:1 × 16 read mux per engine |
 | Engine core × 2 (PC, X, Y, ISR, OSR, counters, PINVAL/DIR) | 2 × 150 | 15,600 | | 58,652 | barrel rotators for pin mapping are combinational |
-| FIFOs 2 × (TX 4×16 + RX 4×16) | 512 | 26,600 | | 22,316 | D-open-1 decides 4 vs 2 deep |
+| FIFOs 2 × (TX 4×16 + RX 4×16) | 512 | 26,600 | | 22,316 | 4 deep (decisions D25) |
 | Pulse Classifier × 2 | 2 × 70 | 7,300 | | 7,968 | 16-bit counter + 3 thresholds + 3 comparators |
 | Divider × 2 (16.8) | 2 × 40 | 4,200 | | 7,864 | |
 | PAT config × 2 | 2 × 16 | 1,700 | | | |
 | Config registers × 2 | 2 × 100 | 10,400 | | 24,388 | bases, counts, shiftctrl, wrap, own |
-| Capture unit, 16 × 32 | 512 + 40 | 28,700 | | 45,914 | depth is a parameter (decisions D10: 16) |
+| Capture unit, 16 × 32 | 512 + 40 | 28,700 | | 45,914 | depth is a parameter (decisions D23: 16) |
 | Host SPI, flags, control | about 80 | 4,200 | | 3,871 | |
 | Synchronizers + output regs | about 64 | 3,300 | | | |
 | Fault slot × 2 (added 23 Dec) | | | | 5,692 | isa.md 4b |
@@ -58,8 +58,7 @@ after placement on 8x4. Cells per block were not reported.
 | Complete RTL, GitHub run (LibreLane 3.1.0) | 24 Dec | 84e98d3 | 60 MHz | Fmax 105.4 MHz (+7.2 ns) | Fmax 66.7 MHz (+1.7 ns) | 46.7 % (placement) | n/a | 0 violations; precheck and gl_test (43/43) pass. `gds` 2 h 10 min, gl_test 1 h 36 min, precheck 47 min. Slack is computed from Fmax |
 
 Routed numbers (`rtl-review.md`, "Routed timing"): with the stock wire load the same RTL misses 60 MHz by 6.38 ns in the
-slow corner, so a first GitHub run without the proposed settings would fail, and 50 MHz would miss too (about -3.0 ns,
-calculated, not run). Critical path: run or PC, IMEM read, decode, shifter, PINVAL. The per-path slack column above is
+slow corner, and 50 MHz would miss too (about -3.0 ns, calculated, not run). The settings in `src/config.json` fix this. Critical path: run or PC, IMEM read, decode, shifter, PINVAL. The per-path slack column above is
 still empty. 50 MHz remains the fallback clock (decisions D3).
 
 ## 4. Pin budget

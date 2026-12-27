@@ -1,6 +1,6 @@
 # Example programs: what was measured
 
-The numbers below were measured on the Python simulator at 60 MHz, against the device models in `test/protocol_models.py`. The same programs also pass on the RTL and on the gate-level netlist (`test/test_chip_protocols.py`). sigrok-cli 0.7.2 decodes UART TX, SPI (all modes) and I2C to the same bytes.
+The numbers below were measured on the Python simulator at 60 MHz, against the device models in `test/protocol_models.py`. The same programs also pass on the RTL and on the gate-level netlist (`test/test_chip_protocols.py`, `test_targets.py`, `test_usb.py`); `ws2812` is new and has passed on the RTL only. sigrok-cli 0.7.2 decodes UART TX, SPI (all modes) and I2C to the same bytes.
 
 | Program | Words | Pins | Result |
 |---|---|---|---|
@@ -11,6 +11,7 @@ The numbers below were measured on the Python simulator at 60 MHz, against the d
 | `spi_target` | 15 | I4 MOSI, O5 MISO, I6 SCK, I7 CS | mode 0, any frame length, frames cut in mid-byte |
 | `i2c_target` | 64 | O4 SDA, O5 SCL | own 7-bit address, 100/400 kHz, read, write, repeated START, stretches the clock while the host is busy |
 | `usb_ls_tx` | 21 | O4 D+, O5 D- | low-speed USB packets, 1.5 Mbit/s: SYNC, NRZI, bit stuffing, end of packet |
+| `ws2812` | 4 | O12 | WS2812 LEDs, 1.25 us per bit; the worked example of [`your-own-program.md`](your-own-program.md) |
 | `usb_ls_rx` | 31 | I4 D+, I5 D- | low-speed USB packets: bit clock recovery, NRZI, stuffed bits removed, end of packet, missing stuffed bit reported |
 
 **UART RX baud tolerance:** a sender off by -4.0 % to +3.5 % is received correctly at 115200 baud (swept in 0.5 % steps, back-to-back bytes, 8 edge phases).

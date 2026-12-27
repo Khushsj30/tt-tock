@@ -1,0 +1,26 @@
+# Small bugs planted all over the RTL by a script (test/run_mutants.py). Does the test suite notice them?
+# Ten machines share the list. Survivors are listed in the summary of each job.
+name: mutants
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/*.v', 'test/run_mutants.py']
+jobs:
+  mutants:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    name: part ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the tools
+        run: bash scripts/setup_tools.sh --cloud
+      - name: Run
+        shell: bash
+        run: |
+          . ~/.venvs/tock/bin/activate
+          python3 -u test/run_mutants.py "$RUNNER_TEMP/m" --sample 9999 --shard ${{ matrix.shard }}/10 --jobs 4 | tee out.md
+          sed -n '/^| Caught by/,$p' out.md >> "$GITHUB_STEP_SUMMARY"
