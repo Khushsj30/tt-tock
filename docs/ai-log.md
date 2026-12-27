@@ -27,6 +27,6 @@ Nothing has run on silicon.
 
 ## AI use
 
-I used Claude (Anthropic, Opus 5.6 and Sonnet 5.6) throughout. Claude did the research, wrote most of the RTL, tools, tests and documentation, and settled some smaller design questions itself (D25). I went through almost all of the RTL to understand how it works; I'm a student, not an RTL expert. The review rounds were done by AI, and no outside engineer has reviewed the design. On 26 December four more AI reviewers, on a different model from the one that wrote the RTL, criticised the whole entry; the corrections they led to are in the git history.
+I used Claude (Anthropic, Opus 5.6 and Sonnet 5.6) throughout. Claude did the research, wrote most of the RTL, tools, tests and documentation, and settled some smaller design questions itself (D25). I went through almost all of the RTL to understand how it works; I'm a student, not an RTL expert. The review rounds were done by AI, and no outside engineer has reviewed the design. On 26 December four more AI reviewers, on a different model from the one that wrote the RTL, criticised the whole entry; the corrections they led to are in the git history. After that Claude also wrote the SPI and I2C device programs, the low-speed USB programs and the demo board loader with their tests, each with one AI review.
 
 The earlier session-by-session log is in the git history of this file.

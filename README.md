@@ -98,6 +98,11 @@ python3 examples/run_fault_demo.py                # the same program with one fa
 cd test && make -B                                # RTL tests (needs Icarus and cocotb)
 ```
 
+## With the chip on the demo board
+
+[`board/`](board/README.md) loads the example programs from the board's own microcontroller and arms the fault slot, from a Python
+prompt. Tested against the RTL, not on hardware.
+
 ## Read more
 
 | File | Contents |

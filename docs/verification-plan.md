@@ -30,10 +30,10 @@ Goal: every claim in the write-up names the test behind it and where it ran. Cla
 
 | Layer | State |
 |---|---|
-| 1 tool tests | 145 pass |
+| 1 tool tests | 163 pass |
 | 2 lockstep | complete RTL: 1,004 random programs (new flag-collision cases), 0 mismatches |
 | 3 directed instruction tests | fault slot, same-clock and host port tests pass. `test/test_instructions.py`: all 4,096 op and operand values, every field with side-set 0/1/2 and delay 0/max, all 13 stall kinds entered and left, 0 mismatches. Fault slot and capture are off in this sweep |
-| 4 protocols | 16 of 16 pass on the RTL. Target roles (`test/test_targets.py`): 10 of 10. Low-speed USB (`test/test_usb.py`): 6 of 6 |
+| 4 protocols | 16 of 16 pass on the RTL. Target roles (`test/test_targets.py`): 10 of 10. Low-speed USB (`test/test_usb.py`): 6 of 6. Demo board loader (`test/test_board.py`): 4 of 4 |
 | 5 sigrok | passes on ISS traces and on RTL pad waveforms (`test/test_sigrok_rtl.py`, 9 of 9: UART TX, SPI modes 0-3, I2C controller at 100 and 400 kHz, I2C target, USB transmit). Needs sigrok-cli, which the GitHub `test` job installs |
 | 6 pulse classifier | `test/test_measure.py`: 5 of 5, every threshold one tick either side |
 | 7 formal | 5 of 5 blocks proved by k-induction |

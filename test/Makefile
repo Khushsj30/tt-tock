@@ -59,7 +59,7 @@ TOPLEVEL = tb
 COCOTB_TEST_MODULES ?= test_lockstep,test_chip_protocols,test_directed,test_host_port,test_long_counters,test_same_clock,test_measure,test_targets,test_usb,test_instructions$(RTL_ONLY)
 # Left out at gate level, where they only repeat what the RTL run shows and cost much time
 ifneq ($(GATES),yes)
-RTL_ONLY = ,test_registers,test_stop_meets_halt,test_sigrok_rtl
+RTL_ONLY = ,test_board,test_registers,test_stop_meets_halt,test_sigrok_rtl
 endif
 export GATES
 
