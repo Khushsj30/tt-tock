@@ -22,8 +22,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 # quick and general first; each module runs only if the ones before it passed
-STAGES = ["test_lockstep", "test_restart", "test_same_clock", "test_measure", "test_long_counters", "test_host_port",
-          "test_registers", "test_directed", "test_chip_protocols", "test_targets", "test_usb", "test_instructions",
+STAGES = ["test_lockstep", "test_restart", "test_dirty_state", "test_same_clock", "test_measure", "test_long_counters", "test_host_port",
+          "test_registers", "test_directed", "test_chip_protocols", "test_targets", "test_usb", "test_usb_device", "test_instructions",
           "test_board", "test_stop_meets_halt"]
 SWAPS = {"==": "!=", "!=": "==", "&&": "||", "||": "&&", "&": "|", "|": "&", "^": "&", "+": "-", "-": "+",
          "<<": ">>", ">>": "<<", "<": "<=", "<=": "<", ">": ">=", ">=": ">", "!": "", "~": ""}
@@ -45,7 +45,7 @@ def mutants():
             code = line.split("//")[0]
             formal = (formal or "`ifdef FORMAL" in code) and "`endif" not in code
             ports = (ports or code.startswith("module")) and ");" not in code
-            if formal or ports or not code.strip() or re.match(r"\s*(`|parameter|localparam|module|for|\))", code) \
+            if formal or ports or not code.strip() or re.match(r"\s*(`|/?\*|parameter|localparam|module|for|\))", code) \
                     or "_unused" in code:
                 continue
             a = ASSIGN.match(code)

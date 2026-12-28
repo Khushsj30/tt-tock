@@ -231,3 +231,26 @@ it, so no number of random programs could have found the second one below.
 | a burst does not carry from address 0x7F to 0x80 | not tested; nothing uses it |
 
 The unchanged RTL passes all seven tests: the gap was in the tests, not in the chip. The random host now also restarts without starting.
+
+## Third set: 808 planted by script (28 Dec)
+
+`test/run_mutants.py` makes one small change in one line of the RTL at a time: a swapped operator, a constant plus one, a
+register that is never written. The tests ran on every one (GitHub, commit 091db18).
+
+| Result | Planted bugs |
+|---|---|
+| caught by the tests of 27 Dec | 743 |
+| no result (the run did not finish) | 2 |
+| got through | 63 |
+| of these, caught now by `test/test_dirty_state.py` | 38 |
+| of these, no effect that a program or host can see | 25 |
+
+Most of the 38 were registers that a second reset or a restart would not have cleared: the tests always began with a fresh chip.
+The unchanged RTL passes the new tests, so again the gap was in the tests. The 25 were judged by reading, by Claude:
+
+| Changed | Why nothing changes |
+|---|---|
+| reset of `prev` (capture), `start_level` (measure, twice), `cnt` and `acc` (divider), nine SPI registers, `sync_out` | written again before their first use: at the start, by the first clock, or by CSn high |
+| `>` to `>=` in four limits (OUT and SET count, ISR and OSR counter) | at the limit both sides give the same value |
+| upper bits of five constants in the engine | the bits are cut off by the count that goes with them |
+| the bit shifted into the SPI transmit register | seen only on MISO during a write, where the host does not read |

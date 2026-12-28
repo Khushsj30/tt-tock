@@ -36,7 +36,7 @@ With `uart_tx` at 115200 baud, each byte comes out on `uo[4]`, the pin of the de
 | I2C controller | SCL `uio[2]`, SDA `uio[3]` |
 | SPI device | MOSI `uio[4]`, MISO `uio[5]`, SCK `uio[6]`, CS `uio[7]` |
 | I2C device | SDA `uio[4]`, SCL `uio[5]` |
-| Low-speed USB packets | D+ `uio[4]`, D- `uio[5]` |
+| Low-speed USB packets, USB mouse | D+ `uio[4]`, D- `uio[5]` |
 | WS2812 LEDs | data `uo[4]` |
 
 After reset `uio` pins are inputs, and `uo[6:0]` are low until a program drives them. A UART line is therefore low until

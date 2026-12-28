@@ -136,6 +136,19 @@ def setup_usb_ls_rx(w, e, dp=4):
                  SHIFTCTRL: shiftctrl(IN_RIGHT | OUT_RIGHT | AUTOPUSH, push=8)}, (1, 0))
 
 
+def setup_usb_dev_tx(w, e, dp=4):
+    """The answering engine of a USB device. Needs usb_dev_rx on the other engine."""
+    return load(w, e, "usb_dev_tx",
+                {OUT_BASE: dp, OUT_COUNT: 2, SET_BASE: dp, SET_COUNT: 2, IN_BASE: dp, JMP_PIN: dp + 1,
+                 OWN: 0b11 << dp, PAT: 0b01 << 8 | 0b11, SHIFTCTRL: shiftctrl(OUT_RIGHT | AUTOPULL)}, (5, 0))
+
+
+def setup_usb_dev_rx(w, e, dp=4):
+    return load(w, e, "usb_dev_rx",
+                {IN_BASE: dp, T_LO: 0, T_MID: 31, T_HI: 31, PAT: 0b01 << 8 | 0b11,
+                 SHIFTCTRL: shiftctrl(IN_RIGHT | OUT_RIGHT | AUTOPUSH, push=16)}, (1, 0))
+
+
 def setup_ws2812(w, e, clk, pin=12):
     return load(w, e, "ws2812", {"SIDE_BASE": pin, OWN: 1 << pin, SHIFTCTRL: shiftctrl(AUTOPULL)}, divider(clk, 12e6))
 

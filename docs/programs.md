@@ -13,6 +13,7 @@ The numbers below were measured on the Python simulator at 60 MHz, against the d
 | `usb_ls_tx` | 21 | O4 D+, O5 D- | low-speed USB packets, 1.5 Mbit/s: SYNC, NRZI, bit stuffing, end of packet |
 | `ws2812` | 4 | O12 | WS2812 LEDs, 1.25 us per bit; the worked example of [`your-own-program.md`](your-own-program.md) |
 | `usb_ls_rx` | 31 | I4 D+, I5 D- | low-speed USB packets: bit clock recovery, NRZI, stuffed bits removed, end of packet, missing stuffed bit reported |
+| `usb_dev_tx` + `usb_dev_rx` | 51 + 30 | IO4 D+, IO5 D- | a low-speed USB device that answers by itself: data, ACK, NAK |
 
 **UART RX baud tolerance:** a sender off by -4.0 % to +3.5 % is received correctly at 115200 baud (swept in 0.5 % steps, back-to-back bytes, 8 edge phases).
 
@@ -76,4 +77,30 @@ The mark at the end of a packet only says that the bit stuffing was right. The h
 
 `test/test_usb.py` runs both programs on the RTL, in lockstep with the simulator. sigrok's USB decoder reads the transmitted packets and accepts both CRCs. With the fault slot, the transmitter leaves out one stuffed bit; the receiver reports it, and the next packet arrives intact.
 
-What this is not: a complete USB device or host. A USB device must answer within a few bit times. Here the host decides every answer, and reading one word over SPI already takes 4.3 us, about 6 bit times. Loading the answer in advance and starting it with one register write saves time, but in simulation the host behind TOCK then still has to finish a register access in about 1.7 us, faster than the SPI port allows. Nothing was tested with a real USB port, and the pins are plain 3.3 V logic, not USB transceivers.
+What this pair is not: a USB device or host by itself. An answer must start within a few bit times, and reading one word over SPI already takes 4.3 us, about 6 bit times. The next section moves that decision onto the chip.
+
+## A low-speed USB device that answers by itself
+
+`usb_dev_rx` (engine 1) reports every packet to the host processor. `usb_dev_tx` (engine 0) looks at two bits of the packet's type while it arrives and answers without the host:
+
+| Packet from the USB host | Answer |
+|---|---|
+| IN | the packet waiting in the TX FIFO, or NAK if there is none |
+| DATA0, DATA1 | ACK, and the TX FIFO is emptied, because what waits there answers an older request |
+| OUT, SETUP, ACK | none |
+
+The two engines share two flags: the receiver says "end of packet", the sender says "this one is mine, don't listen". Answers start 4.85 bit times after the end of the packet, counted from the end of SE0 (`test/test_usb_device.py`, RTL).
+
+`examples/usb_mouse.py` is the software for the processor behind the chip: descriptors, configuration, DATA0/DATA1, repeats. With it TOCK acts as a USB mouse, in simulation: in `test/test_usb_device.py` a model of a USB host reads the descriptors, configures the mouse and reads three movements. All register accesses go through the SPI port, at SCK = clk/12 for reads and clk/4 for writes.
+
+| Limit | Value |
+|---|---|
+| USB host clock error | -2 % to +2 % tested on the simulator; USB allows ±1.5 % |
+| Processor behind TOCK | a packet of more than 4 words (more than 4 data bytes) needs its next words while it is being sent, one per 10.7 us. In simulation the margin is about 1 us of extra time per register access, and with writes at clk/12 as well the mouse does not start. So this needs compiled code without long interrupts; the MicroPython loader in `board/` is too slow |
+| A late processor | the packet stops in the middle and the wires stay driven until the missing words arrive, or until the software restarts the engine. The USB host then has to repeat the request (`test_usb_mouse_late_processor`). The RX FIFO holds two tokens; if it is not read before the third, that one gets no answer, and a late one may go out when the FIFO is read |
+| A new request while an answer is being written | the words written after the FIFO was emptied are left over. The software clears them; if the next IN comes sooner, the USB host sees one damaged packet and repeats |
+| Address and endpoint | not checked. It must be the only low-speed device on the wires, not behind a hub with others. An IN for endpoint 1 during a control read gets the control data |
+| CRC | not checked on the chip: a damaged data packet gets an ACK too |
+| Bus reset | not reported. The mouse software starts from the beginning at SET_ADDRESS |
+
+Nothing was tested with a real USB port, and the pins are plain 3.3 V logic, not USB transceivers.
