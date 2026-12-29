@@ -19,10 +19,10 @@ The full list is in [`decisions.md`](decisions.md).
 | Random programs, RTL against a separate Python simulator, compared every clock | 1,004 programs, 0 mismatches | GitHub |
 | Formal proofs (SymbiYosys, k-induction) | 5 of 5 blocks | GitHub |
 | Bugs planted on purpose in the RTL | 10: tests caught 8 at first, all 10 after tests were added | GitHub |
-| Small changes planted by script all over the RTL | 808: tests caught 743 at first, 781 after tests were added; 25 have no visible effect, 2 gave no result | GitHub, second pass local |
+| Small changes planted by script all over the RTL | 808: tests caught 743 at first, 781 after tests were added; 25 have no visible effect, 2 did not compile | GitHub |
 | Fault tests against 17 public receiver cores (harness not in this repository yet) | 119 of 119 results match between simulator and RTL; a wider sweep matches 2,751 of 2,758, the rest at timing tolerance edges | Local |
 | Tiny Tapeout build at 60 MHz and precheck | Passed, no setup violations | GitHub |
-| Gate-level tests on the placed and routed netlist | 65 pass, 1 skipped (27 Dec) | GitHub |
+| Gate-level tests on the placed and routed netlist | 82 pass, 1 skipped (28 Dec) | GitHub |
 
 Nothing has run on silicon.
 

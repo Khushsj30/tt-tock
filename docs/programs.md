@@ -1,6 +1,6 @@
 # Example programs: what was measured
 
-The numbers below were measured on the Python simulator at 60 MHz, against the device models in `test/protocol_models.py`. The same programs also pass on the RTL and on the gate-level netlist (`test/test_chip_protocols.py`, `test_targets.py`, `test_usb.py`); `ws2812` is new and has passed on the RTL only. sigrok-cli 0.7.2 decodes UART TX, SPI (all modes) and I2C to the same bytes.
+The numbers below were measured on the Python simulator at 60 MHz, against the device models in `test/protocol_models.py`. The same programs also pass on the RTL and on the gate-level netlist (`test/test_chip_protocols.py`, `test_targets.py`, `test_usb.py`, `test_usb_device.py`). sigrok-cli 0.7.2 decodes UART TX, SPI (all modes) and I2C to the same bytes.
 
 | Program | Words | Pins | Result |
 |---|---|---|---|

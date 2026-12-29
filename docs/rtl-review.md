@@ -235,12 +235,12 @@ The unchanged RTL passes all seven tests: the gap was in the tests, not in the c
 ## Third set: 808 planted by script (28 Dec)
 
 `test/run_mutants.py` makes one small change in one line of the RTL at a time: a swapped operator, a constant plus one, a
-register that is never written. The tests ran on every one (GitHub, commit 091db18).
+register that is never written. The tests ran on every one (GitHub, commits 091db18 and, with the new tests, 21f55b8).
 
 | Result | Planted bugs |
 |---|---|
 | caught by the tests of 27 Dec | 743 |
-| no result (the run did not finish) | 2 |
+| did not compile | 2 |
 | got through | 63 |
 | of these, caught now by `test/test_dirty_state.py` | 38 |
 | of these, no effect that a program or host can see | 25 |

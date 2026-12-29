@@ -68,15 +68,15 @@ input pins --> 2-flop synchroniser --> engines and capture unit
 
 ## Status
 
-Results are from the GitHub runs of 27 Dec 2026, commit d309d25; tests added later are in the badges only. The badges above show the runs on the main branch.
+Results are from the GitHub runs of 28 Dec 2026, commit 21f55b8. The badges above show the runs on the main branch.
 
 | Check | Result | Where it ran |
 |---|---|---|
 | Chip build (GDS) at 8x4, clock target 60 MHz | passed, no setup violations | GitHub |
 | Highest clock the build reports | 66.7 MHz slow corner (1.08 V, 125 C), 105.4 MHz typical | GitHub |
 | Tiny Tapeout precheck | passed | GitHub |
-| Gate-level tests on the built netlist | 65 pass, 0 fail, 1 skipped (it waits for the DHT22 program) | GitHub |
-| RTL tests (cocotb, Icarus) | 84 of 84 pass | GitHub |
+| Gate-level tests on the built netlist | 82 pass, 0 fail, 1 skipped (it waits for the DHT22 program) | GitHub |
+| RTL tests (cocotb, Icarus) | 101 of 101 pass | GitHub |
 | Random programs, RTL against a separate Python simulator | 1,004 programs, 0 mismatches | GitHub |
 | Formal proofs (SymbiYosys, k-induction) | 5 of 5 blocks | GitHub |
 | Size | about 47 % of the 8x4 tile area | GitHub |
