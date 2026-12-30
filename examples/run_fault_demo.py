@@ -20,7 +20,8 @@ CASES = [("no fault", None),
          ("stop bit inverted", (STOP_PC, 0, F_FLIP, 0))]
 
 
-def send(fault):
+def edges(fault):
+    """[(clk, level)] of the TX pin while DATA is sent."""
     chip = Chip()
     setup(chip, 1, 0)                       # 1 tick = 1 clk, so one bit is 8 clocks
     if fault:
@@ -32,7 +33,11 @@ def send(fault):
     for byte in DATA:
         chip.write(B + R_FIFO, byte)
     chip.run_cycles(len(DATA) * 12 * 8)
-    return decode(chip.edges("uo", UO_BIT), 8)
+    return chip.edges("uo", UO_BIT)
+
+
+def send(fault):
+    return decode(edges(fault), 8)
 
 
 if __name__ == "__main__":

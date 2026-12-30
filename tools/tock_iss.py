@@ -20,7 +20,7 @@ Quick use:
     chip.write(0x20 + 0x02, 65)          # E0 DIV_INT
     ...
     chip.write(0x00, 0b01)                # run E0
-    for _ in range(1000): chip.step()
+    for _ in range(1000): uo_out, uio_out, uio_oe = chip.step()
 """
 
 MASK16 = 0xFFFF
@@ -608,10 +608,8 @@ class Chip:
                 self.err |= ERR_IMEM_RUN
             else:
                 self.eng[e].imem[a - IMEM_BASE[e]] = v & MASK16
-        elif a == A_CTRL:
-            self.write(a, v)          # lands after HALT: the host wins and run 0->1 restarts the divider
         else:
-            self.write(a, v)
+            self.write(a, v)          # CTRL lands after HALT: the host wins and run 0->1 restarts the divider
 
     def run_cycles(self, n):
         for _ in range(n):

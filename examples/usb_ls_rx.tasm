@@ -1,0 +1,68 @@
+; usb_ls_rx.tasm: low-speed USB (1.5 Mbit/s) packet receiver. The chip recovers the bit clock,
+; finds the SYNC, undoes the NRZI coding and the bit stuffing, and sees the end of the packet.
+; It only listens: it never drives a pin.
+;
+; 60 MHz, divider 1: one bit is 40 ticks.
+; Pins: D+, then D- one above it. J is D- high, K is D+ high, SE0 (end of packet) is both low.
+;
+; Clock recovery with MEASURE: after an edge, wait about 25 ticks, then measure D- for up to 31.
+;   It ends early: the line changed, so the bit is a 0. Start again from this edge.
+;   It times out:  no change for a whole bit, so the bit is a 1. Measure again; with the work in
+;                  between, one pass is 40 ticks.
+; The next edge is due 40 ticks after the last one, in the middle of the window, so it may
+; come 15 ticks early or late.
+;
+; Host config (examples/protocols.py: setup_usb_ls_rx):
+;   IN_BASE = D+; PAT = K; T_LO = 0, T_MID = T_HI = 31, so an edge is class 1 and only a
+;   timeout sets MERR. SHIFTCTRL: IN right with autopush at 8, OUT right
+; RX FIFO: one word per byte, byte in the HIGH half (SYNC removed, CRC kept), then one mark:
+;   1 = end of packet, 3 = seven 1s in a row, which no good packet has.
+; Mark 1 does not say that the data is right: the host must still check PID and CRC. If the
+; FIFO fills, the engine stalls and loses bits, and the packet can still end with a 1.
+; Y = 1s that may still follow before a stuffed 0.
+
+.define DM 1                ; relative to IN_BASE = D+
+
+.program usb_ls_rx
+.wrap_target
+    wait 1 pat              ; J to K: the SYNC begins
+sync:                       ; every bit of the SYNC is an edge, except the last
+    nop                [15]
+    nop                [5]
+    measure DM
+    jmp merr, synced        ; no edge for a whole bit: the last bit of the SYNC, a 1
+    jmp sync
+synced:
+    mov isr, null
+    set y, 5           [5]  ; that 1 already counts; the delay makes this pass 40 ticks too
+bit:
+    measure DM
+    jmp merr, one
+
+    nop                [15] ; an edge: go to the middle of the new bit
+    mov osr, pins           ; X = D-, D+
+    out x, 2
+    jmp !x, eop             ; both low
+    jmp !y, stuffed         ; after six 1s: drop this 0
+    in null, 1              ; shift in a 0
+stuffed:
+    set y, 6
+    jmp bit
+one:
+    mov osr, pins
+    out x, 2
+    jmp !x, eop
+    jmp y--, good
+    wait 1 pin DM           ; the seventh 1: give up on this packet
+    set x, 3
+    jmp mark
+good:
+    set x, 1
+    in x, 1                 ; shift in a 1
+    jmp bit
+eop:
+    set x, 1
+mark:
+    mov isr, x
+    push block
+.wrap

@@ -12,6 +12,8 @@ import cocotb
 
 import bench as B
 import test_chip_protocols as C
+import test_targets as T
+import test_usb as U
 from tock_vcd import write_vcd
 
 SIGROK = shutil.which("sigrok-cli")
@@ -85,3 +87,29 @@ async def test_i2c_decodes(dut, bus_hz):
     got = decode(signals, "i2c:scl=scl:sda=sda:address_format=unshifted", "i2c")
     data = [int(x.split()[-1], 16) for x in got if x.startswith(("Data", "Address"))]
     assert data == [0xA0, 0x10, 0xDE, 0xA0, 0x10, 0xA1, 0xDE, 0x81, 0x42], got
+
+
+@cocotb.test(skip=not SIGROK)
+async def test_i2c_target_decodes(dut):
+    """TOCK as the I2C device: sigrok reads the bus, ACKs, STOPs and repeated START included."""
+    transfers = [[("W", T.ADDR, [0x10, 0xDE]), ("R", T.ADDR, 2)], [("W", 0x11, [])]]
+    _, _, rows = await T.i2c(dut, transfers, [0x81, 0x7E], 400e3)
+    got = decode({"scl": [r[0] for r in rows], "sda": [r[1] for r in rows]},
+                 "i2c:scl=scl:sda=sda:address_format=unshifted", "i2c=addr-data")
+    data = [int(x.split()[-1], 16) for x in got if x.startswith(("Data", "Address"))]
+    marks = [x for x in got if x in ("Start", "Start repeat", "Stop", "ACK", "NACK")]
+    assert data == [T.W, 0x10, 0xDE, T.R, 0x81, 0x7E, 0x22], got
+    assert marks == ["Start", "ACK", "ACK", "ACK", "Start repeat", "ACK", "ACK", "NACK", "Stop",
+                     "Start", "NACK", "Stop"], got
+
+
+@cocotb.test(skip=not SIGROK)
+async def test_usb_decodes(dut):
+    """Low-speed USB transmit: sigrok finds the packets, removes the stuffed bits, checks the CRCs."""
+    rows = await run(U.send(dut, U.PACKETS[:4], engines=1))
+    lines = [uio >> 4 & 3 for _, uio in rows]
+    got = decode({"dp": [x & 1 for x in lines], "dm": [x >> 1 for x in lines]},
+                 "usb_signalling:dp=dp:dm=dm:signalling=low-speed,usb_packet", "usb_packet")
+    assert [x for x in got if x.startswith(("SETUP ", "DATA", "ACK"))] == [
+        "SETUP ADDR 0 EP 0", "DATA0 [ 80 06 00 01 00 00 12 00 ]", "ACK", "DATA1 [ FF FF FF FF ]"], got
+    assert not any("rror" in x for x in got), got

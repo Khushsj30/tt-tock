@@ -42,8 +42,8 @@ TX   ‾‾‾‾‾‾|___|‾‾‾|___|‾‾‾|___|‾‾‾|___|‾‾‾|
 
 `python3 examples/run_uart_tx.py --baud 115200` reproduces these and decodes the bytes.
 
-## Notes for review (Khush)
+## Notes
 
-1. **Line low for 2 cycles after start.** The pad is low until `set pins,1` reaches it. A real receiver may see this as a short break. The host should enable `OWN` only after the program has run its init, or the RTL could reset `PINVAL` of owned `uo_out` pins to 1. This is open question 5 for isa.md; default: document it, no RTL change.
+1. **Line low for 2 cycles after start.** The pad is low until `set pins,1` reaches it. A real receiver may see this as a short break. The host can set `OWN` after the program has run its init. See isa.md 9.1.
 2. **The stop bit is 10 ticks, not 8, when bytes are back to back.** That is still valid 8N1 and costs about 2 % throughput. Removing it needs autopull plus `side-set`, which is a v1 optimisation.
 3. **Fractional divider jitter.** With `FRAC ≠ 0` each tick boundary can be 1 clk late, so bit edges jitter by ±1 clk (16.7 ns), which is 0.2 % of a 115200 bit. That is well inside UART tolerance. Gate-level sim must show the same edges as the ISS, cycle for cycle.

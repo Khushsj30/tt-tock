@@ -141,3 +141,25 @@ async def test_spi(dut, mode, div):
 @cocotb.parametrize(bus_hz=[100e3, 400e3], stretch=[0, 700])
 async def test_i2c(dut, bus_hz, stretch):
     await i2c(dut, bus_hz, stretch)
+
+
+@cocotb.test()
+async def test_ws2812(dut):
+    """Every pulse of two LEDs: 25 or 50 clks high, 75 clks from one to the next."""
+    pixels = [(255, 0, 165), (60, 128, 1)]
+    b = await start(dut, lambda w: P.setup_ws2812(w, 0, CLK))
+    host = FifoHost(b, 0, P.ws2812_words(pixels))
+    b.write(P.CTRL, 1)
+    last, rises, highs = 0, [], []
+    for t in range(6000):
+        await b.tick()
+        host.poll()
+        v = b.pads[0] >> 4 & 1
+        if v > last:
+            rises.append(t)
+        elif v < last:
+            highs.append(t - rises[-1])
+        last = v
+    want = [v >> i & 1 for r, g, bl in pixels for v in (g, r, bl) for i in range(7, -1, -1)]
+    assert highs == [50 if v else 25 for v in want]
+    assert {b - a for a, b in zip(rises, rises[1:])} == {75}

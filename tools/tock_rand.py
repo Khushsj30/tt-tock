@@ -116,7 +116,7 @@ def random_host(r):
     if k < 0.80:
         return 1, A_FLAGS, r.randrange(256)
     if k < 0.88:
-        return 1, A_CTRL, r.choice([3, 3, 3, 7, 11, 15, 1, 2, 0])
+        return 1, A_CTRL, r.choice([3, 3, 3, 7, 11, 15, 1, 2, 0, 4, 8, 12])
     if k < 0.90:
         return 1, A_ERR, r.randrange(256)
     if k < 0.91:

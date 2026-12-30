@@ -18,6 +18,13 @@ jobs:
         with:
           pdk: ihp-sg13cmos5l # or ihp-sg13g2
 
+      - name: Draw where each block is
+        continue-on-error: true
+        run: |
+          python3 tools/layout_map.py runs/wokwi/final/def/*.def layout.svg | tee map.txt
+          { echo '```'; cat map.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::layout.svg (gzip, base64)"; gzip -9c layout.svg | base64; echo "::endgroup::"
+
   precheck:
     needs: gds
     runs-on: ubuntu-26.04

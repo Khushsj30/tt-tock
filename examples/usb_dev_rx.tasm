@@ -1,0 +1,55 @@
+; usb_dev_rx.tasm: the listening half of a low-speed USB device (engine 1), for usb_dev_tx.
+; The same receiver as usb_ls_rx.tasm (read that one first), with three changes:
+;   two bytes per FIFO word, first byte in the LOW half, so a slow host processor can keep up;
+;   it raises flag EOP at the end of a packet, and leaves out the packets that usb_dev_tx sends;
+;   no end mark. A packet with an odd number of bytes ends in a word with a 0 in the high half, one with an
+;   even number just ends. The PID, or the request before it, tells the length.
+; Seven 1s in a row (a broken packet) end the packet like SE0. The host must check PID and CRC.
+;
+; Host config as for usb_ls_rx, but autopush at 16.
+
+.define DM 1                ; relative to IN_BASE = D+
+.define EOP 0
+.define BUSY 1
+
+.program usb_dev_rx
+.wrap_target
+    wait 0 flag BUSY        ; our own answer is not for us
+    wait 1 pat              ; J to K: the SYNC begins
+sync:
+    nop                [15]
+    nop                [5]
+    measure DM
+    jmp merr, synced
+    jmp sync
+synced:
+    mov isr, null
+    set y, 5           [5]
+bit:
+    measure DM
+    jmp merr, one
+
+    nop                [15] ; an edge: go to the middle of the new bit
+    mov osr, pins           ; X = D-, D+
+    out x, 2
+    jmp !x, ended             ; both low
+    jmp !y, stuffed         ; after six 1s: drop this 0
+    in null, 1
+stuffed:
+    set y, 6
+    jmp bit
+one:
+    mov osr, pins
+    out x, 2
+    jmp !x, ended
+    jmp y--, good
+    wait 1 pin DM           ; the seventh 1: give up on this packet
+    jmp ended
+good:
+    set x, 1
+    in x, 1
+    jmp bit
+ended:
+    flag set, EOP
+    in null, 8              ; pushes the last byte of an odd packet
+.wrap

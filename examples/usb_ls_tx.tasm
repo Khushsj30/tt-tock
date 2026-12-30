@@ -1,0 +1,50 @@
+; usb_ls_tx.tasm: low-speed USB (1.5 Mbit/s) packet transmitter. The chip sends the SYNC,
+; does the NRZI coding and the bit stuffing, and ends the packet (SE0, then J).
+; The host sends PID, data and CRC (examples/protocols.py: usb_words).
+;
+; 60 MHz, divider 5: one bit is 8 ticks.
+; Pins: D+, then D- one above it. Idle, called J, is D- high. K is the opposite.
+; NRZI: a 0 swaps J and K, a 1 changes nothing. Bit stuffing: after six 1s in a row an
+; extra 0 goes out, so that the receiver always gets edges to follow.
+;
+; The trick: `out pc, 1` jumps to address 0 or 1, so the data bit itself picks its code.
+;
+; The host must keep up: a new word every 10.7 us. If one comes late, the line holds its level
+; until it does, and the packet is broken.
+;
+; FIFO: number of bits - 1, then the bits, 16 per word, first bit in bit 0.
+; Host config: OUT_BASE = SET_BASE = IN_BASE = D+, 2 pins; OUT_DIR right, AUTOPULL on.
+; X = bits left after this one. Y = 1s that may still follow before a stuffed 0.
+; RUN starts at address 0, so the program first runs through one 0 and an end of packet.
+; The pins are still released then, so nobody sees it.
+
+.define J 0b10
+
+.program usb_ls_tx
+    jmp toggle              ; address 0: the bit is 0
+    jmp y--, same           ; address 1: the bit is 1
+    nop                [7]  ; the sixth 1 in a row: hold it, then send the extra 0
+toggle:
+    mov pins, !pins         ; J <-> K: read both pads back and invert them
+    set y, 5
+    jmp next
+same:
+    nop                [2]  ; as long as the three lines of a 0
+next:
+    jmp x--, more      [2]
+    nop                [1]  ; end of packet
+    set pins, 0        [15] ; SE0 (both low) for two bits
+    set pins, J        [7]  ; J for one bit
+    set pindirs, 0          ; release the bus
+idle:
+    pull block
+    out x, 16               ; X = number of bits - 1
+    set pins, J
+    set pindirs, 0b11  [7]
+    set y, 6                ; SYNC: seven 0s and a 1
+sync:
+    mov pins, !pins    [6]
+    jmp y--, sync
+    set y, 4           [5]  ; the 1 of the SYNC counts for the bit stuffing
+more:
+    out pc, 1

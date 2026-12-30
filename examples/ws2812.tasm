@@ -1,0 +1,15 @@
+; WS2812 / NeoPixel LED driver: 4 words, 1 side-set pin. Worked example of docs/your-own-program.md.
+; Host setup: tick 83.3 ns (DIV_INT 5 at 60 MHz), SIDE_BASE = data pin, shift left (first bit = bit 15),
+; AUTOPULL at 16 bits, OWN = the pin. FIFO word: two bytes, order G R B G R B ...
+; One bit is 15 ticks = 1.25 us. 0: high 5, low 10 (417 / 833 ns). 1: high 10, low 5 (833 / 417 ns).
+; An empty FIFO stalls the engine with the line low, which is also the end-of-frame gap.
+.program ws2812
+.side_set 1
+.wrap_target
+bit:
+    out x, 1        side 0 [4]    ; next bit; the line is low for the last third
+    jmp !x, zero    side 1 [4]    ; every bit starts high
+    jmp bit         side 1 [4]    ; 1: stay high
+zero:
+    nop             side 0 [4]    ; 0: go low early
+.wrap

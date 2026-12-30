@@ -1,6 +1,6 @@
 # RTL notes: how to explain each module
 
-Written by Claude for Khush, 23 Dec 2026. For each block: what it does, the one decision worth defending, and a question a reviewer may ask. Read next to the source in `src/`.
+For each block: what it does, the one decision worth defending, and a question a reviewer may ask. Read next to the source in `src/`.
 
 ## Map
 

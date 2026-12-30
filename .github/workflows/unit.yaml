@@ -8,6 +8,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y micropython    # for the demo board loader
       - run: pip install -r test/requirements.txt
       - name: Tool unit tests
         run: |
