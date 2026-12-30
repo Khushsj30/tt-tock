@@ -30,6 +30,8 @@ SET_DST = {"pins": 0, "x": 1, "y": 2, "pindirs": 4}
 SYS_SUB = {"measure": 0, "flag": 1, "resync": 2, "halt": 3, "nop": 4}
 MEASURE_EMIT = {"": (0, 0), "none": (0, 0), "bit": (1, 0), "bitinv": (1, 1), "class": (2, 0)}
 
+DIRECTIVES = {".program": 1, ".side_set": 1, ".define": 2, ".origin": 1, ".wrap_target": 0, ".wrap": 0}  # values each
+
 
 class AsmError(Exception):
     def __init__(self, lineno, msg):
@@ -44,7 +46,7 @@ def _num(tok, defines, lineno):
     try:
         return int(t, 0)
     except ValueError:
-        raise AsmError(lineno, f"expected a number, got '{tok}'")
+        raise AsmError(lineno, f"expected a number or a .define name, got '{tok}'")
 
 
 def _strip_comment(line):
@@ -55,18 +57,22 @@ def _strip_comment(line):
     return line.strip()
 
 
-_SUFFIX = re.compile(r"^(?P<body>.*?)(?:\s+side\s+(?P<side>\S+))?(?:\s*\[(?P<delay>[^\]]+)\])?\s*$", re.I)
+_SUFFIX = re.compile(r"^(?P<body>.*?)(?:\s+side\s+(?P<side>[^\s\[]+))?(?:\s*\[(?P<delay>[^\]]+)\])?\s*$", re.I)
 
 
 def _encode(op, sd, operand):
     return ((op & 7) << 13) | ((sd & 0xF) << 9) | (operand & 0x1FF)
 
 
-def _operands(body):
+def _operands(body, lineno):
     parts = body.split(None, 1)
+    if not parts:
+        raise AsmError(lineno, "side or delay without an instruction")
     mnem = parts[0].lower()
     args = [a.strip().lower() for a in parts[1].split(",")] if len(parts) > 1 else []
-    return mnem, [a for a in args if a != ""]
+    if "" in args:
+        raise AsmError(lineno, "empty operand: a comma too many")
+    return mnem, args
 
 
 def _cnt(tok, defines, lineno):
@@ -80,7 +86,8 @@ def _operand_bits(mnem, args, labels, defines, lineno):
     """Return (op, operand9) for one instruction."""
     def need(n):
         if len(args) != n:
-            raise AsmError(lineno, f"'{mnem}' takes {n} operand(s), got {len(args)}")
+            raise AsmError(lineno, f"'{mnem}' takes {n} operand(s), got {len(args)}"
+                                   " (operands need commas; a delay is written in brackets: nop [3])")
 
     if mnem == "jmp":
         if len(args) == 1:
@@ -91,6 +98,10 @@ def _operand_bits(mnem, args, labels, defines, lineno):
             raise AsmError(lineno, "jmp takes [cond,] target")
         if cond not in JMP_COND:
             raise AsmError(lineno, f"unknown jmp condition '{cond}'")
+        if target.split()[0] in JMP_COND and " " in target:
+            raise AsmError(lineno, f"missing comma after the jmp condition in '{target}'")
+        if target not in labels and target not in defines and re.match(r"[a-z_]\w*$", target):
+            raise AsmError(lineno, f"unknown label '{target}'")
         addr = labels[target] if target in labels else _num(target, defines, lineno)
         if not 0 <= addr < IMEM_DEPTH:
             raise AsmError(lineno, f"jump target {addr} outside 0-{IMEM_DEPTH - 1}")
@@ -136,6 +147,8 @@ def _operand_bits(mnem, args, labels, defines, lineno):
         toks = " ".join(args).split()
         cond = blk = None
         for t in toks:
+            if (cond if t in ("iffull", "ifempty") else blk) is not None:
+                raise AsmError(lineno, f"'{t}' repeats or contradicts an earlier {mnem} option")
             if t in ("iffull", "ifempty"):
                 if (t == "iffull") != (mnem == "push"):
                     raise AsmError(lineno, f"'{t}' not valid for {mnem}")
@@ -212,6 +225,7 @@ def assemble(text, overrides=None):
     name, side_count, origin = "prog", 0, 0
     wrap_bottom = wrap_top = None
     insns = []  # (lineno, body, side, delay)
+    seen = set()  # directives and .define names used so far; each may appear once
 
     # pass 1: directives, labels, instruction list
     for lineno, raw in enumerate(text.splitlines(), 1):
@@ -230,8 +244,18 @@ def assemble(text, overrides=None):
         if line.startswith("."):
             parts = line.split()
             d = parts[0].lower()
+            if d not in DIRECTIVES:
+                raise AsmError(lineno, f"unknown directive '{d}'")
+            if len(parts) - 1 != DIRECTIVES[d]:
+                raise AsmError(lineno, f"{d} takes {DIRECTIVES[d]} value(s), got {len(parts) - 1}")
+            if d == ".define" and not re.match(r"[A-Za-z_]\w*$", parts[1]):
+                raise AsmError(lineno, f"'{parts[1]}' is not a name")
+            once = f"{d} {parts[1].lower()}" if d == ".define" else d
+            if once in seen:
+                raise AsmError(lineno, f"'{once}' given twice")
+            seen.add(once)
             if d == ".program":
-                name = parts[1] if len(parts) > 1 else name
+                name = parts[1]
             elif d == ".side_set":
                 side_count = _num(parts[1], defines, lineno)
                 if side_count not in (0, 1, 2):
@@ -240,29 +264,44 @@ def assemble(text, overrides=None):
                 if parts[1].lower() not in overrides:
                     defines[parts[1].lower()] = _num(parts[2], defines, lineno)
             elif d == ".origin":
-                if insns:
-                    raise AsmError(lineno, ".origin must come before instructions")
+                if insns or labels or wrap_bottom is not None:
+                    raise AsmError(lineno, ".origin must come before labels, .wrap_target and instructions")
                 origin = _num(parts[1], defines, lineno)
+                if not 0 <= origin < IMEM_DEPTH:
+                    raise AsmError(lineno, f".origin must be 0-{IMEM_DEPTH - 1}")
             elif d == ".wrap_target":
                 wrap_bottom = origin + len(insns)
             elif d == ".wrap":
                 if not insns:
                     raise AsmError(lineno, ".wrap before any instruction")
                 wrap_top = origin + len(insns) - 1
-            else:
-                raise AsmError(lineno, f"unknown directive '{d}'")
             continue
+        if origin + len(insns) == IMEM_DEPTH:
+            raise AsmError(lineno, f"program too long: IMEM holds {IMEM_DEPTH - origin} words from origin {origin}")
         m = _SUFFIX.match(line)
         insns.append((lineno, m.group("body").strip(), m.group("side"), m.group("delay")))
 
-    if origin + len(insns) > IMEM_DEPTH:
-        raise AsmError(0, f"program has {len(insns)} words, IMEM holds {IMEM_DEPTH - origin} from origin {origin}")
+    last = len(text.splitlines())
+    if not insns:
+        raise AsmError(last, "no instructions")
+    if wrap_bottom is None:
+        wrap_bottom = origin
+    if wrap_top is None:
+        wrap_top = origin + len(insns) - 1
+    if wrap_bottom > wrap_top:
+        raise AsmError(last, f".wrap_target ({wrap_bottom}) must come before .wrap ({wrap_top})")
+    for n in labels:
+        if n in defines:
+            raise AsmError(last, f"'{n}' is both a label and a .define")
+    for n in overrides:
+        if f".define {n}" not in seen:
+            raise AsmError(last, f"-D {n}: the program has no .define of that name")
 
     # pass 2: encode
     max_delay = (1 << (4 - side_count)) - 1
     words = []
     for lineno, body, side, delay in insns:
-        mnem, args = _operands(body)
+        mnem, args = _operands(body, lineno)
         op, operand = _operand_bits(mnem, args, labels, defines, lineno)
         d = _num(delay, defines, lineno) if delay is not None else 0
         if not 0 <= d <= max_delay:
@@ -281,8 +320,8 @@ def assemble(text, overrides=None):
         "name": name,
         "origin": origin,
         "words": words,
-        "wrap_bottom": origin if wrap_bottom is None else wrap_bottom,
-        "wrap_top": origin + len(words) - 1 if wrap_top is None else wrap_top,
+        "wrap_bottom": wrap_bottom,
+        "wrap_top": wrap_top,
         "side_count": side_count,
         "labels": labels,
     }

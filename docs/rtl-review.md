@@ -212,3 +212,45 @@ The log table cuts off the exact slack values, so the slack is computed from the
 | Small blocks came out fine; the bugs were between modules (encodings, widths) | [arXiv 2512.00016](https://arxiv.org/html/2512.00016v1) | Compare the whole chip with a model in every clock |
 | Formal can pass while checking nothing; one Yosys version dropped `bind` modules silently | [arXiv 2607.28877](https://arxiv.org/pdf/2607.28877) | Properties are instantiated directly, not with `bind` |
 | A reviewer asked for problems always finds some; fixing all of them adds needless layers | [Claude Code docs](https://code.claude.com/docs/en/best-practices.md) | The stop rule above |
+
+## Second set of planted bugs (27 Dec)
+
+An AI reviewer planted 19 more bugs, aimed at what an engine restart clears. Seven were caught, three make no difference at
+the pins and registers, one run did not finish, and **eight got through**. The random host never restarted an engine without also starting
+it, so no number of random programs could have found the second one below.
+
+| Planted bug | Caught now by, in `test/test_restart.py` |
+|---|---|
+| STOP fault and run=1 in one clock: divider not restarted | `test_stop_fault_meets_run` |
+| restart without run does not clear HALTED | `test_restart_alone_clears_halted` |
+| restart does not clear the MEASURE class | `test_restart_clears_the_pulse_class` |
+| restart does not clear the MEASURE width | `test_restart_inside_measure` |
+| restart of a running engine does not reset the divider | `test_restart_of_a_running_engine_restarts_its_divider` |
+| OWN conflict not seen on pins 8 to 15 | `test_owner_conflict_on_every_pin` |
+| a FAULT_CTL write does not end a LATE hold | `test_new_fault_ends_a_late_hold` |
+| a burst does not carry from address 0x7F to 0x80 | not tested; nothing uses it |
+
+The unchanged RTL passes all seven tests: the gap was in the tests, not in the chip. The random host now also restarts without starting.
+
+## Third set: 808 planted by script (28 Dec)
+
+`test/run_mutants.py` makes one small change in one line of the RTL at a time: a swapped operator, a constant plus one, a
+register that is never written. The tests ran on every one (GitHub, commits 091db18 and, with the new tests, 21f55b8).
+
+| Result | Planted bugs |
+|---|---|
+| caught by the tests of 27 Dec | 743 |
+| did not compile | 2 |
+| got through | 63 |
+| of these, caught now by `test/test_dirty_state.py` | 38 |
+| of these, no effect that a program or host can see | 25 |
+
+Most of the 38 were registers that a second reset or a restart would not have cleared: the tests always began with a fresh chip.
+The unchanged RTL passes the new tests, so again the gap was in the tests. The 25 were judged by reading, by Claude:
+
+| Changed | Why nothing changes |
+|---|---|
+| reset of `prev` (capture), `start_level` (measure, twice), `cnt` and `acc` (divider), nine SPI registers, `sync_out` | written again before their first use: at the start, by the first clock, or by CSn high |
+| `>` to `>=` in four limits (OUT and SET count, ISR and OSR counter) | at the limit both sides give the same value |
+| upper bits of five constants in the engine | the bits are cut off by the count that goes with them |
+| the bit shifted into the SPI transmit register | seen only on MISO during a write, where the host does not read |

@@ -4,9 +4,9 @@
 
 An entry for the [Jane Street Protocol Emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/), built for Tiny Tapeout IHP (SG13CMOS5L, shuttle TTIHP27a, 8x4 tiles). This is an independent student project, not affiliated with or endorsed by Jane Street.
 
-TOCK runs small programs that drive and read pins with cycle-exact timing, so one chip can speak UART, SPI and I2C, as the controller or as the device, and send and receive low-speed USB packets. Its **fault slot** then runs the same program, unchanged, with one chosen fault at one chosen moment, to see how the device on the other end reacts.
+TOCK runs small programs that drive and read pins with cycle-exact timing, so one chip can speak UART, SPI and I2C, as the controller or as the device, and act as a low-speed USB mouse (in simulation). Its **fault slot** then runs the same program, unchanged, with one chosen fault at one chosen moment, to see how the device on the other end reacts.
 
-- Built by the Tiny Tapeout flow at 60 MHz: precheck passes, and all 50 gate-level tests pass ([details](#status))
+- Built by the Tiny Tapeout flow at 60 MHz: precheck passes, and the gate-level tests pass ([details](#status))
 - Checked against a separate Python simulator on 1,004 random programs, with 0 mismatches
 - Not yet in silicon
 
@@ -68,17 +68,17 @@ input pins --> 2-flop synchroniser --> engines and capture unit
 
 ## Status
 
-"Local" means run in a development session, not by GitHub Actions. GitHub results are from 26 Dec 2026, commit 5c7c31f. The badges above show the runs on the main branch.
+Results are from the GitHub runs of 28 Dec 2026, commit 21f55b8. The badges above show the runs on the main branch.
 
 | Check | Result | Where it ran |
 |---|---|---|
 | Chip build (GDS) at 8x4, clock target 60 MHz | passed, no setup violations | GitHub |
 | Highest clock the build reports | 66.7 MHz slow corner (1.08 V, 125 C), 105.4 MHz typical | GitHub |
 | Tiny Tapeout precheck | passed | GitHub |
-| Gate-level tests on the built netlist | 50 of 50 pass | GitHub |
-| RTL tests (cocotb, Icarus) | 62 of 62 pass | GitHub |
-| Random programs, RTL against a separate Python simulator | 1,004 programs, 0 mismatches | Local |
-| Formal proofs (SymbiYosys, k-induction) | 5 of 5 blocks | Local |
+| Gate-level tests on the built netlist | 82 pass, 0 fail, 1 skipped (it waits for the DHT22 program) | GitHub |
+| RTL tests (cocotb, Icarus) | 101 of 101 pass | GitHub |
+| Random programs, RTL against a separate Python simulator | 1,004 programs, 0 mismatches | GitHub |
+| Formal proofs (SymbiYosys, k-induction) | 5 of 5 blocks | GitHub |
 | Size | about 47 % of the 8x4 tile area | GitHub |
 | Silicon | none yet | |
 
@@ -88,14 +88,14 @@ Not verified: pad and board timing, analog behaviour of open-drain lines, anythi
 
 ## Try it without hardware
 
-Needs Python 3.11 and `pytest`.
+Needs Python 3.11 or later and `pytest`. The last line also needs Icarus Verilog and `pip install -r test/requirements.txt`.
 
 ```sh
 python3 -m pytest tools/tests -q                  # assembler and simulator tests
 python3 tools/tock_asm.py examples/uart_tx.tasm   # assemble a UART transmitter (7 words)
 python3 examples/run_uart_tx.py --baud 115200     # run it on the simulator and decode the pin
 python3 examples/run_fault_demo.py                # the same program with one fault at a time
-cd test && make -B                                # RTL tests (needs Icarus and cocotb)
+cd test && make -B                                # RTL tests, about 10 minutes
 ```
 
 ## With the chip on the demo board
@@ -109,6 +109,8 @@ prompt. Tested against the RTL, not on hardware.
 |---|---|
 | [`docs/isa.md`](docs/isa.md) | The specification: instructions, timing, registers, pins |
 | [`docs/programs.md`](docs/programs.md) | Example programs and their measured limits |
+| [`docs/your-own-program.md`](docs/your-own-program.md) | Write a program and run it, step by step |
+| [`docs/held-out.md`](docs/held-out.md) | Rules for a test on protocols drawn by lot after the RTL freeze |
 | [`docs/verification-plan.md`](docs/verification-plan.md) | What is checked, how, and the bugs found |
 | [`docs/rtl-notes.md`](docs/rtl-notes.md), [`docs/rtl-review.md`](docs/rtl-review.md) | How the RTL works, reviews, timing |
 | [`formal/`](formal/README.md) | What is proved and what is not |

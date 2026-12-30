@@ -23,6 +23,9 @@ write, bits 7 to 0 = address) and then 16-bit data words; the address goes up by
    random after power-up and is lost when the design is deselected.
 4. Write the engine registers from `0x20` onwards. `examples/protocols.py` lists them for each example program.
 5. Write `0x0005` to address `0x00` to restart and run engine 0, then write a byte to its FIFO at `0x20`.
+6. To break one instruction, arm the fault slot now, after the restart (a restart clears it): `0x36` = `0x0004`
+   (instruction 4, the data `out` of `uart_tx`), then `0x37` = `0x0081` (invert its pin write once). The first data bit of
+   the next byte is wrong. The high byte of `0x36` is the number of runs to let through first.
 
 With `uart_tx` at 115200 baud, each byte comes out on `uo[4]`, the pin of the demo board's USB serial bridge.
 
@@ -31,6 +34,10 @@ With `uart_tx` at 115200 baud, each byte comes out on `uo[4]`, the pin of the de
 | UART | RX `ui[3]`, TX `uo[4]` |
 | SPI controller | CS `uio[0]`, MOSI `uio[1]`, MISO `uio[2]`, SCK `uio[3]` |
 | I2C controller | SCL `uio[2]`, SDA `uio[3]` |
+| SPI device | MOSI `uio[4]`, MISO `uio[5]`, SCK `uio[6]`, CS `uio[7]` |
+| I2C device | SDA `uio[4]`, SCL `uio[5]` |
+| Low-speed USB packets, USB mouse | D+ `uio[4]`, D- `uio[5]` |
+| WS2812 LEDs | data `uo[4]` |
 
 After reset `uio` pins are inputs, and `uo[6:0]` are low until a program drives them. A UART line is therefore low until
 the program starts, which a receiver may report as a break.

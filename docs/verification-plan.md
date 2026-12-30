@@ -26,21 +26,21 @@ Goal: every claim in the write-up names the test behind it and where it ran. Cla
 | 11 | Post-freeze flexibility | DHT22 program written after the `rtl-freeze` tag against a DHT22 model written from its datasheet; zero RTL changes | passes in RTL and GL; effort log published | cocotb | MUST |
 | 12 | Silicon-ready | The same tests packaged for the TT MicroPython SDK (microcotb). The capture unit as the post-fab "scope" | scripts run against the RTL through the same host API | TT SDK | STRETCH (plan documented in any case) |
 
-### Status on 2026-12-25
+### Status on 2026-12-28
 
 | Layer | State |
 |---|---|
-| 1 tool tests | 163 pass |
+| 1 tool tests | 202 pass |
 | 2 lockstep | complete RTL: 1,004 random programs (new flag-collision cases), 0 mismatches |
 | 3 directed instruction tests | fault slot, same-clock and host port tests pass. `test/test_instructions.py`: all 4,096 op and operand values, every field with side-set 0/1/2 and delay 0/max, all 13 stall kinds entered and left, 0 mismatches. Fault slot and capture are off in this sweep |
-| 4 protocols | 16 of 16 pass on the RTL. Target roles (`test/test_targets.py`): 10 of 10. Low-speed USB (`test/test_usb.py`): 6 of 6. Demo board loader (`test/test_board.py`): 4 of 4 |
+| 4 protocols | 17 of 17 pass on the RTL. Target roles (`test/test_targets.py`): 10 of 10. Low-speed USB (`test/test_usb.py`): 6 of 6. USB device (`test/test_usb_device.py`): 3 of 3. Demo board loader (`test/test_board.py`): 4 of 4 |
 | 5 sigrok | passes on ISS traces and on RTL pad waveforms (`test/test_sigrok_rtl.py`, 9 of 9: UART TX, SPI modes 0-3, I2C controller at 100 and 400 kHz, I2C target, USB transmit). Needs sigrok-cli, which the GitHub `test` job installs |
 | 6 pulse classifier | `test/test_measure.py`: 5 of 5, every threshold one tick either side |
 | 7 formal | 5 of 5 blocks proved by k-induction |
-| 8 gate level | GitHub `gl_test` on the placed and routed netlist: 50 of 50 (25 Dec, commit 0dbdfde), with the layer 3 sweep (3 rounds only) and the layer 6 tests |
-| 9 mutation | 10 planted bugs: 8 caught at first, 10 of 10 after adding `test/test_same_clock.py` (table in `rtl-review.md`) |
+| 8 gate level | GitHub `gl_test` on the placed and routed netlist: 82 pass, 1 skipped (28 Dec, commit 21f55b8), with the layer 3 sweep (3 rounds only) and the layer 6 tests |
+| 9 mutation | 10 planted bugs: 8 caught at first, 10 of 10 after adding `test/test_same_clock.py` (table in `rtl-review.md`). A review planted 19 more on 27 Dec: 8 real ones got through; `test/test_restart.py` now catches 7 of them, the 8th is a burst across 0x7F to 0x80, which no loader uses. `test/run_mutants.py` planted 808 small changes all over the RTL by script: 743 caught, 2 did not compile, 63 got through. `test/test_dirty_state.py` now catches 38 of the 63; the other 25 have no effect that a program or host can see (list in `rtl-review.md`) |
 | 10 coverage | 139 of 139 functional bins hit over 1,000 seeds on the ISS. RTL (`test/coverage/`, Verilator 5.020): 166 of 166 lines, 114 of 114 branches, 2,611 of 2,690 signal bits; the 79 left are fixed at 0 by the design. |
-| 11 | sensor model (`test/dht22_model.py`, from the Aosong AM2302 manual) self-tested; `test/test_dht22.py` skips until the program exists; no program before `rtl-freeze` |
+| 11 | rules for a draw of 8 protocols after the freeze: `held-out.md`. DHT22: sensor model (`test/dht22_model.py`, from the Aosong AM2302 manual) self-tested; `test/test_dht22.py` skips until the program exists; no program before `rtl-freeze` |
 | 12 | not started |
 
 Gaps the planted bugs showed, both missed by 1,000 random programs at first:
@@ -66,6 +66,7 @@ layer 12 runs the same test files on silicon or only the same test logic. Not ch
 | `test` | every push | the RTL test list, with 20 random programs |
 | `gds` | every push | layout, Tiny Tapeout precheck, gate-level tests |
 | `docs` | every push | the Tiny Tapeout datasheet page |
+| `mutants` | when the RTL or its script changes, or started by hand | about 800 small changes in the RTL, planted by script |
 | `evidence` | when the RTL, tests or proofs change, or started by hand | 1,004 random programs, the 5 formal proofs, the 10 planted bugs |
 
 The coverage run is started by hand (`test/README.md`).

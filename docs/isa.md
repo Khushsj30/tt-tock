@@ -1,6 +1,6 @@
 # TOCK ISA v0
 
-Status: **draft v0.2, 2026-12-23** (v0 plus the clarifications in decisions D12-D15 and D20, plus the fault slot D21). This file is the single source of truth: the assembler (`tools/tock_asm.py`), the ISS (`tools/tock_iss.py`) and the RTL are all written from it. If any of them disagrees with this file, that is a bug in that code or in this file, never "the RTL is right". Every change gets a line in `docs/decisions.md`.
+Status: **v0.2, last edited 2026-12-27** (v0 plus the clarifications in decisions D12-D15, D20 and D27, plus the fault slot D21). This file is the single source of truth: the assembler (`tools/tock_asm.py`), the ISS (`tools/tock_iss.py`) and the RTL are all written from it. If any of them disagrees with this file, that is a bug in that code or in this file, never "the RTL is right". Every change gets a line in `docs/decisions.md`.
 
 Lineage: the programmer's model is derived from the RP2040 PIO (RP2040 datasheet ch. 3). The pattern WAIT is credited to `waitp` in [LOOM](https://github.com/rajesh963/loom-protocol-emulator). The Pulse Classifier (`MEASURE`, section 4) is an ordinary instruction. The fault slot (section 4b) is the headline feature (decision D21).
 
@@ -249,7 +249,7 @@ Class 3 is checked first, then 0, 1, 2. The order matters only when the threshol
 - The shift uses the IN rules (direction, `ISR_CNT`, autopush, push-pending stall) from 3.3.
 - The delay applies after completion.
 
-**Alignment (read this before choosing thresholds).** W counts from MEASURE's own first tick. In the usual idiom `wait 1 pin n` then `measure n`, the WAIT completes on the first tick that sees the high level, and MEASURE starts on the next tick. So for an edge-ended pulse **W = (pulse width in ticks) − 1**. Thresholds must be set on that basis; the host library will offer `thresholds_for(widths_us)` that applies the −1. This is checked in `tools/tests/test_tools.py::test_measure_classes`.
+**Alignment (read this before choosing thresholds).** W counts from MEASURE's own first tick. In the usual idiom `wait 1 pin n` then `measure n`, the WAIT completes on the first tick that sees the high level, and MEASURE starts on the next tick. So for an edge-ended pulse **W = (pulse width in ticks) − 1**. Set thresholds on that basis: the wanted width in ticks, minus 1. This is checked in `tools/tests/test_tools.py::test_measure_classes`.
 
 **Resolution and range.** Resolution is one tick. Range is up to 65535 ticks. At 60 MHz with `DIV_INT=60` (1 µs ticks), the range is 65.5 ms at 1 µs resolution.
 
@@ -284,7 +284,7 @@ Break one chosen execution of one chosen instruction, in one known way, without 
 | 0x17 | `FAULT_CTL` (R/W) | `[1:0]` KIND, `[7]` ARM, `[15:8]` ARG |
 | 0x18 | `FAULT_STAT` (R) | `[0]` armed, `[1]` fired |
 
-Unused bits read 0. SKIP and ARG count down in place, so they read back their remaining value. `FAULT_CTL[7]` reads as armed. Any write to `FAULT_CTL` sets armed to bit 7, clears fired and ends a fault in progress. Write `FAULT_AT` first, then `FAULT_CTL`, while the engine is stopped. `rst_n` and an engine restart clear the whole slot, so the order is restart, arm, run.
+Unused bits read 0. SKIP and ARG count down in place, so they read back their remaining value. `FAULT_CTL[7]` reads as armed. Any write to `FAULT_CTL` sets armed to bit 7, clears fired and ends a fault in progress. Write `FAULT_AT` first, then `FAULT_CTL`, while the engine is stopped or waits at another instruction. `rst_n` and an engine restart clear the whole slot, so the order is restart, arm, run.
 
 ### Behaviour
 
@@ -310,6 +310,8 @@ Corner cases:
 6. `FAULT_CTL` reads back KIND, ARM (= armed) and the remaining ARG. Writing it with ARM=1 while an instruction is already stalling does not hit that instruction.
 7. LATE with ARG = n holds for n ticks: nothing changes except ARG counting down and hold. The hold bit is set by the first held tick and clears in the tick that brings ARG to 0, so at the start of a clock it means another held tick is still to come (for n = 1 it is never seen). Then the instruction has its own first tick, which is not a new opportunity. ARG = 0 starts the instruction in the same tick. After a LATE, ARG reads 0; FLIP, MUTE and STOP leave ARG alone.
 8. STOP clears RUN in the clock of the opportunity. A CTRL run=1 write in that same clock starts the engine again (as for HALT).
+   CTRL always writes both RUN bits. So a host that reads STATUS, then writes CTRL to start or stop the **other** engine,
+   undoes a STOP that fired in between. While a STOP fault is armed, start both engines in one write and leave CTRL alone.
 9. FLIP and MUTE set the internal `active` bit only if the instruction stalls in its first tick. If it completes there, the bit stays 0.
 
 State per engine: 6 PC + 8 SKIP + 2 KIND + 8 ARG + armed, fired, hold (LATE in progress), active (FLIP/MUTE waiting to complete) = 28 flops [estimate].
@@ -353,7 +355,7 @@ So the first record holds the starting levels, and capture stops at the first lo
 | 0x0A | `CAP_DT` | R | DT of the oldest record, 0 when empty |
 | 0x0B | `CAP_PINS` | R | flags and `I` of the oldest record, 0 when empty; the read removes it |
 
-Every write of `CAP_CTRL` with `[0]` = 1 also clears `started`. A write takes effect in the next clk and the host wins over a stop. Records stay unless `[2]` = 1. Read a record as a two-word burst from 0x0A: reading only 0x0A also removes it, because the burst prefetch reads 0x0B. Full and empty use the level at the start of the clk. `STATUS[7:5]` = `level[4:2]`. Reset: en 0, start_at_fault 0, MASK 0, empty. An engine restart does not touch the capture unit.
+Every write of `CAP_CTRL` with `[0]` = 1 also clears `started`. A write takes effect in the next clk and the host wins over a stop. Records stay unless `[2]` = 1. Read a record as a two-word burst from 0x0A: reading only 0x0A also removes it, because the burst prefetch reads 0x0B. **Check the level in `CAP_CTRL` first and burst only if it is not 0.** The two words are fetched 16 SCK apart, so on an empty FIFO a record that arrives in between is removed with its `DT` read as 0. Full and empty use the level at the start of the clk. `STATUS[7:5]` = `level[4:2]`. Reset: en 0, start_at_fault 0, MASK 0, empty. An engine restart does not touch the capture unit.
 
 ---
 
@@ -392,13 +394,15 @@ bits 15-0  : write data (write) / don't care (read)
 
 - **Read.** After the 16th SCK rising edge (address complete), the target latches `reg[A]` and drives its bit 15 on MISO after the 16th falling edge, then bits 14..0 on the following falling edges. The host samples on rising edges 17-32.
 - **Burst.** If CSn stays low after 32 bits, the next 16 bits are data for address `A+1` (same direction), and so on. This loads a 64-word program in one frame. The header is sent once. Exception: a write burst that is at a TX FIFO address (0x20 or 0x40) stays there, so one frame can carry any number of FIFO words, 16 SCK each. Nothing stops the host from overfilling the FIFO (6.2), so it must not send faster than the program takes the words. Reads always move on.
-- A frame cut short (CSn high mid-word) discards the partial word.
+- A frame cut short (CSn high mid-word) discards the partial word. A read acts when its address is complete (16 bits), so a
+  cut read of a FIFO or of `CAP_PINS` still removes the word.
+- A burst past 0xFF continues at 0x00, which is `CTRL`: end a program load at 0xFF.
 
 ### 6.1 Address map (8-bit)
 
 | Address | Name | Access | Content |
 |---|---|---|---|
-| 0x00 | `CTRL` | W | `[0]` run E0, `[1]` run E1, `[2]` restart E0, `[3]` restart E1. Restart = PC←0, clear regs, FIFOs, ISR/OSR, divider, HALTED; config, IMEM and RUN unchanged. Reads 0 |
+| 0x00 | `CTRL` | W | `[0]` run E0, `[1]` run E1, `[2]` restart E0, `[3]` restart E1. Restart = PC←0, clear regs, FIFOs, ISR/OSR, divider, MEASURE, fault slot, HALTED; config, IMEM and RUN unchanged. Reads 0 |
 | 0x01 | `STATUS` | R | `[0]` E0 running, `[1]` E1 running, `[2]` E0 halted by HALT, `[3]` E1 halted, `[4]` OWN conflict, `[7:5]` capture level (MSBs) |
 | 0x02 | `ERR` | R/W1C | `[0]` E0 ILLEGAL, `[1]` E1 ILLEGAL, `[2]` E0 RX_OVF, `[3]` E1 RX_OVF, `[4]` BAD_DIV, `[5]` IMEM write while running, `[6]` capture overflow |
 | 0x03 | `FLAGS` | R/W | `F[7:0]` |
@@ -476,6 +480,10 @@ label:
     mnemonic operands [side v] [delay]
 ```
 
+`side` comes before the delay, and the delay's square brackets are typed: `nop side 1 [3]` takes 4 ticks. `side v` is
+required on every instruction when `.side_set` is not 0. A complete example is in
+[`your-own-program.md`](your-own-program.md).
+
 Numbers: decimal, `0x..`, `0b..`. Operands are case-insensitive.
 
 | Instruction | Syntax |
@@ -533,6 +541,9 @@ Frame: W/R | 0000000 | addr8 | data16, burst auto-increments.
 ### 9.1 Pin levels at reset and on reload
 
 - A stopped engine holds its pin levels.
+- **A restart clears an armed fault.** To use the fault slot: restart, write `FAULT_AT` and `FAULT_CTL`, then run without the
+  restart bit. If the line must stay high in between, start the program first, let it wait in `pull block`, arm, and then
+  push the data.
 - **Reload without a glitch to speak of:** CTRL run=0, write IMEM, then restart and run in **one** CTRL write (0x0005 for
   E0). An idle-high output is then low for 1 clk (17 ns at 60 MHz), measured on the RTL with `uart_tx.tasm` at
   DIV_INT 1, 65 and 520. Restart and run in two writes leaves it low for the whole host access between them.

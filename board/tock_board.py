@@ -79,8 +79,11 @@ class Tock:
         self.write(CTRL, self._running() | 4 << e)        # restart: PC 0, FIFOs and fault slot empty
         return e
 
-    def start(self, e):
-        self.write(CTRL, self._running() | 1 << e)
+    # A STOP fault clears an engine's run bit by itself. load(), start() and stop() read the run bits and write
+    # both back, so one that lands in between starts the stopped engine again. With a STOP fault armed, start both
+    # engines in one call, start(0, 1), and then use none of the three until the fault has been checked.
+    def start(self, *engines):
+        self.write(CTRL, self._running() | sum(1 << e for e in engines))
 
     def stop(self, e):
         self.write(CTRL, self._running() & ~(1 << e))
