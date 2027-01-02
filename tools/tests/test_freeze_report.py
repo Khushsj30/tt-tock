@@ -37,8 +37,8 @@ def test_report(run):
     text = F.report(run)
     for line in ("| nom_slow_1p08V_125C | 1.704 | 0.5 | 0.0 | 0.0 |", "| nom_typ_1p20V_25C | 7.0 | missing | missing | missing |",
                  "| design__lvs_error__count | 0 |", "| route__drc_errors | not reported |", "| Flow (LibreLane) | 3.1.0 |",
-                 "| PDK | ihp-sg13cmos5l, " + "ab" * 20 + " |", "| Yosys | Yosys 0.72 (git sha1 fef573 |",
-                 "| Magic | not found in the logs |", "create_clock -name clk -period 16.6670 [get_ports {clk}]",
+                 "| PDK | ihp-sg13cmos5l, " + "ab" * 20 + " |", "| Yosys | Yosys 0.72 (git sha1 fef573, Release) |",
+                 "| Magic | not printed in the logs: the one in the flow's image, ghcr.io/librelane/librelane |", "create_clock -name clk -period 16.6670 [get_ports {clk}]",
                  "set_input_delay 3.3334 -clock [get_clocks {clk}] -add_delay [each port]    ;# x 2"):
         assert line in text.split("\n"), line
     assert "src/tock_engine.v" in text and "t.gds" in text

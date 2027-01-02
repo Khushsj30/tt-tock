@@ -19,7 +19,7 @@ CHECKS = ("timing__setup_vio__count", "timing__hold_vio__count", "design__max_sl
           "design__max_cap_violation__count", "route__drc_errors", "magic__drc_error__count", "design__lvs_error__count",
           "antenna__violating__nets", "design__instance__count", "design__instance__utilization", "route__wirelength")
 # tool: (pattern, files that print it)
-TOOLS = {"Yosys": (r"Yosys \d[^\n(]*\(git sha1 \w+", "*-yosys-synthesis/*.log"),
+TOOLS = {"Yosys": (r"Yosys \d[^\n(]*\(git sha1 \w+[^)\n]*\)?", "*-yosys-synthesis/*.log"),
          "OpenROAD": (r"^OpenROAD \S+.*", "*-openroad-*/*.log"),
          "Magic": (r"Magic \d+\.\d+ revision \d+", "*-magic-*/*.log"),
          "Netgen": (r"Netgen \d+\.\d+\.\d+", "*-netgen-lvs/*.log")}
@@ -49,7 +49,7 @@ def tool_versions(run):
     found = {}
     for tool, (pattern, files) in TOOLS.items():
         hits = [re.search(pattern, read(p), re.M) for p in sorted(glob.glob(os.path.join(run, files)))]
-        found[tool] = next((h[0].strip() for h in hits if h), "not found in the logs")
+        found[tool] = next((h[0].strip() for h in hits if h), "not printed in the logs: the one in the flow's image, ghcr.io/librelane/librelane")
     return found
 
 
