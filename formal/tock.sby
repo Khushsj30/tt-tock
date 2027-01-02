@@ -2,6 +2,7 @@
 [tasks]
 engine
 fifo
+fifo_capture
 pins
 pinmap
 fault
@@ -9,18 +10,25 @@ fault
 [options]
 mode prove
 engine: depth 4
-fifo: depth 8
+fifo: depth 4
+fifo_capture: depth 2
 pins: depth 6
 pinmap: depth 1
 fault: depth 4
 
 [engines]
-smtbmc
+fifo_capture: smtbmc bitwuzla
+~fifo_capture: smtbmc
 
 [script]
+# the FIFO properties only where the FIFO itself is proved: they are slow inside the whole chip
+fifo: verilog_defines -DFORMAL_FIFO
+fifo_capture: verilog_defines -DFORMAL_FIFO
 read -formal -DFORMAL tock_props.v pinmap_check.v tock_sync.v tock_fifo.v tock_imem.v tock_divider.v tock_measure.v tock_pinmap.v tock_config.v tock_fault.v tock_capture.v tock_spi.v tock_engine.v tt_um_khushsj30_tock.v
 engine: prep -top tock_engine
 fifo: prep -top tock_fifo
+fifo_capture: chparam -set WIDTH 32 -set LOG2_DEPTH 4 tock_fifo
+fifo_capture: prep -top tock_fifo
 pins: prep -top tt_um_khushsj30_tock
 pinmap: prep -top pinmap_check
 fault: prep -top tock_fault

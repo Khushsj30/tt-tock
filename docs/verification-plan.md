@@ -30,13 +30,13 @@ Goal: every claim in the write-up names the test behind it and where it ran. Cla
 
 | Layer | State |
 |---|---|
-| 1 tool tests | 202 pass |
+| 1 tool tests | 226 pass |
 | 2 lockstep | complete RTL: 1,004 random programs (new flag-collision cases), 0 mismatches |
 | 3 directed instruction tests | fault slot, same-clock and host port tests pass. `test/test_instructions.py`: all 4,096 op and operand values, every field with side-set 0/1/2 and delay 0/max, all 13 stall kinds entered and left, 0 mismatches. Fault slot and capture are off in this sweep |
-| 4 protocols | 17 of 17 pass on the RTL. Target roles (`test/test_targets.py`): 10 of 10. Low-speed USB (`test/test_usb.py`): 6 of 6. USB device (`test/test_usb_device.py`): 3 of 3. Demo board loader (`test/test_board.py`): 4 of 4 |
+| 4 protocols | 17 of 17 pass on the RTL. Target roles (`test/test_targets.py`): 10 of 10. Low-speed USB (`test/test_usb.py`): 6 of 6. USB device (`test/test_usb_device.py`): 3 of 3. Demo board loader (`test/test_board.py`): 5 of 5. At the pins (`test/test_at_the_pins.py`: STOP on I2C, input skew, capture time, reset): 6 of 6 |
 | 5 sigrok | passes on ISS traces and on RTL pad waveforms (`test/test_sigrok_rtl.py`, 9 of 9: UART TX, SPI modes 0-3, I2C controller at 100 and 400 kHz, I2C target, USB transmit). Needs sigrok-cli, which the GitHub `test` job installs |
 | 6 pulse classifier | `test/test_measure.py`: 5 of 5, every threshold one tick either side |
-| 7 formal | 5 of 5 blocks proved by k-induction |
+| 7 formal | 6 of 6 proofs by k-induction. Since 2 Jan the fault slot is proved for which instruction it hits, how many runs it lets through and how long LATE holds, and the FIFO also at the size of the capture unit |
 | 8 gate level | GitHub `gl_test` on the placed and routed netlist: 82 pass, 1 skipped (28 Dec, commit 21f55b8), with the layer 3 sweep (3 rounds only) and the layer 6 tests |
 | 9 mutation | 10 planted bugs: 8 caught at first, 10 of 10 after adding `test/test_same_clock.py` (table in `rtl-review.md`). A review planted 19 more on 27 Dec: 8 real ones got through; `test/test_restart.py` now catches 7 of them, the 8th is a burst across 0x7F to 0x80, which no loader uses. `test/run_mutants.py` planted 808 small changes all over the RTL by script: 743 caught, 2 did not compile, 63 got through. `test/test_dirty_state.py` now catches 38 of the 63; the other 25 have no effect that a program or host can see (list in `rtl-review.md`) |
 | 10 coverage | 139 of 139 functional bins hit over 1,000 seeds on the ISS. RTL (`test/coverage/`, Verilator 5.020): 166 of 166 lines, 114 of 114 branches, 2,611 of 2,690 signal bits; the 79 left are fixed at 0 by the design. |
@@ -67,7 +67,7 @@ layer 12 runs the same test files on silicon or only the same test logic. Not ch
 | `gds` | every push | layout, Tiny Tapeout precheck, gate-level tests |
 | `docs` | every push | the Tiny Tapeout datasheet page |
 | `mutants` | when the RTL or its script changes, or started by hand | about 800 small changes in the RTL, planted by script |
-| `evidence` | when the RTL, tests or proofs change, or started by hand | 1,004 random programs, the 5 formal proofs, the 10 planted bugs |
+| `evidence` | when the RTL, tests or proofs change, or started by hand | 1,004 random programs, the 6 formal proofs, the 10 planted bugs |
 
 The coverage run is started by hand (`test/README.md`).
 
@@ -82,6 +82,7 @@ The coverage run is started by hand (`test/README.md`).
 | 5 | review | spec | SPI reads at clk/4 could not work | before | D13 |
 | 6 | 2 (lockstep, seed 574) | ISS | An ERR bit already set and raised again in the same clock as its write-1-to-clear was lost | before | `tools/tock_iss.py` (clear first, then OR in the new events) |
 | 7 | review | ISS | HALT and a CTRL run write in the same clock did not restart the divider | before | `tools/tock_iss.py`, D20 |
+| 8 | outside review (2 Jan) | board loader | `start(0, 0)` started engine 1 and `start(1, 1)` restarted engine 0, because the bits were added. An error or Ctrl-C during a transfer left CSn low. A read could remove a FIFO word unseen | before | `board/tock_board.py`; tests in `tools/tests/test_board.py` |
 
 ## 6. What is NOT verified (kept up to date for the write-up)
 

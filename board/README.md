@@ -43,6 +43,9 @@ In simulation a receiver gets `A5`, then `3C` with a framing error, then `FF` in
 after the broken stop bit, so the third byte is lost too. What the RP2350's own UART reports may differ.
 
 
+- `stop(0)` and a `STOP` fault freeze an engine: a line that it holds low stays low, which can block an I2C bus.
+  `release(0)` restarts the stopped engine, which lets go of its `uio` pins.
+- `read()` refuses reads that would silently remove a word from a FIFO. For the capture unit use `record()`.
 - The host port runs at 1 MHz here, well below the 5 MHz limit for reads.
 - `spi`, `i2c`, the device programs and USB work the same way; pins are in `docs/programs.md`. The RP2350 is on the same
   pins, so leave its pins as inputs there. FIFO word formats: the helpers in `examples/protocols.py`.

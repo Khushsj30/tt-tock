@@ -4,41 +4,46 @@
 
 An entry for the [Jane Street Protocol Emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/), built for Tiny Tapeout IHP (SG13CMOS5L, shuttle TTIHP27a, 8x4 tiles). This is an independent student project, not affiliated with or endorsed by Jane Street.
 
-TOCK runs small programs that drive and read pins with cycle-exact timing, so one chip can speak UART, SPI and I2C, as the controller or as the device, and act as a low-speed USB mouse (in simulation). Its **fault slot** then runs the same program, unchanged, with one chosen fault at one chosen moment, to see how the device on the other end reacts.
+TOCK runs small programs that drive and read pins with cycle-exact timing, so one chip can speak UART, SPI and I2C, as the controller or as the device. Its **fault slot** runs the same program, unchanged, with one chosen fault at one chosen moment, to see how the device on the other end reacts.
 
-- Built by the Tiny Tapeout flow at 60 MHz: precheck passes, and the gate-level tests pass ([details](#status))
-- Checked against a separate Python simulator on 1,004 random programs, with 0 mismatches
-- Not yet in silicon
+## Try the fault slot: one command
 
-## My decisions
+Needs only Python 3.11 or later. No hardware, nothing to install.
 
-I set the direction for TOCK: what it should do, what to leave out and when to stop changing it. AI did the research and laid out the options, and I made these calls. Full log: [`docs/decisions.md`](docs/decisions.md).
+```sh
+python3 examples/run_fault_demo.py
+```
 
-| I chose | Over | Why |
+```
+sent: a5 3c
+no fault                     -> a5 3c
+data bit 3 inverted          -> ad 3c
+data bit 3 late by 5/8 bit   -> 4d 3c
+stop bit inverted            -> a5 (bad stop bit) fe
+```
+
+The same UART transmitter, 7 instructions, runs four times. Each time the slot is armed on one instruction, and a simple decoder reads the pin:
+
+| Fault | Armed on | Why the decoder reads this |
 |---|---|---|
-| The fault slot as the headline feature | `MEASURE`, the pulse classifier | Other entries already had pulse features. `MEASURE` stays as a normal instruction |
-| 60 MHz with tuned flow settings | The stock template settings | With the stock settings a local run misses 60 MHz |
-| Two small engines with flip-flop program memory | An SRAM macro, a RISC-V core | The smallest design that shows flexibility. Tiny Tapeout's SRAM example was not proven in silicon |
-| Plain Verilog | Hardcaml | It is the language I am strongest in, with less tool risk |
-| A DHT22 sensor program written only after the RTL freeze | Writing it now | It tests whether the frozen chip can take on a protocol by software alone |
-| RTL freeze on 6 January 2027, submit 16 January | Freezing on 3 January | Three more days of verification |
-
-## The fault slot in one example
-
-The UART transmitter is 7 instructions. Without editing it, arm the slot on one of them and send `a5 3c`:
-
-| Fault | Armed on | A simple decoder on the pin reads |
-|---|---|---|
-| none | | `a5 3c` |
-| `FLIP` data bit 3 | the data `out`, 4th run | `ad 3c` |
-| `LATE`: hold data bit 3 back by 5/8 of a bit; everything after it slips too | the data `out`, 4th run | `4d 3c` |
-| `FLIP` the stop bit | the stop `set`, 1st run | `a5` with a bad stop bit, then `fe` |
+| `FLIP` data bit 3 | the data `out`, 4th run | one wrong bit: `a5` becomes `ad` |
+| `LATE`: hold data bit 3 back by 5/8 of a bit | the data `out`, 4th run | everything after it slips too, so later bits are read wrong |
+| `FLIP` the stop bit | the stop `set`, 1st run | the line stays low, and the receiver starts the next byte too early |
 
 ![UART pin with no fault and with three faults](docs/fault_demo.svg)
 
-Shaded: where the pin differs from the first row. `!` marks a bad stop bit. The picture is drawn from the simulator (`examples/draw_fault_demo.py`).
+Shaded: where the pin differs from the first row. `!` marks a bad stop bit. Patching the program instead would break every pass through that instruction, not the one you choose. The fault fires once and disarms. Two registers set it up: which instruction and how many runs to skip, then which fault.
 
-Run it yourself: `python3 examples/run_fault_demo.py` (simulator, no hardware). Patching the program instead would break every pass through that instruction, not the one you choose. The fault fires once and disarms. Two registers set it up: which instruction and how many runs to skip, then which fault.
+## Where each claim was checked
+
+| Label | Meaning | What ran there |
+|---|---|---|
+| **Simulator** | `tools/tock_iss.py`, written from the specification, not from the RTL | the demo above, program development |
+| **RTL** | the Verilog in Icarus | 101 tests; 1,004 random programs equal to the simulator in every clock |
+| **Routed** | the netlist after place and route, simulated without delays; timing from static analysis | 82 tests; 60 MHz met in every corner; Tiny Tapeout precheck passes |
+| **Hardware** | a real chip | nothing yet: the chip does not exist |
+
+UART, SPI, I2C and the fault slot were checked on the simulator, the RTL and the routed netlist. So was a low-speed USB mouse, against a model of a USB host, never with a real USB port. Numbers and dates: [Status](#status).
 
 ## What is inside
 
@@ -66,6 +71,19 @@ input pins --> 2-flop synchroniser --> engines and capture unit
 | `ui_in[7:3]`, `uio[7:0]` | Protocol inputs (`uio` is bidirectional) |
 | `uio[7:0]`, `uo_out[6:0]` | Protocol outputs |
 
+## My decisions
+
+I set the direction for TOCK: what it should do, what to leave out and when to stop changing it. AI did the research and laid out the options, and I made these calls. Full log: [`docs/decisions.md`](docs/decisions.md).
+
+| I chose | Over | Why |
+|---|---|---|
+| The fault slot as the headline feature | `MEASURE`, the pulse classifier | Other entries already had pulse features. `MEASURE` stays as a normal instruction |
+| 60 MHz with tuned flow settings | The stock template settings | With the stock settings a local run misses 60 MHz |
+| Two small engines with flip-flop program memory | An SRAM macro, a RISC-V core | The smallest design that shows flexibility. Tiny Tapeout's SRAM example was not proven in silicon |
+| Plain Verilog | Hardcaml | It is the language I am strongest in, with less tool risk |
+| A DHT22 sensor program written only after the RTL freeze | Writing it now | It tests whether the frozen chip can take on a protocol by software alone |
+| RTL freeze on 6 January 2027, submit 16 January | Freezing on 3 January | Three more days of verification |
+
 ## Status
 
 Results are from the GitHub runs of 28 Dec 2026, commit 21f55b8. The badges above show the runs on the main branch.
@@ -78,7 +96,7 @@ Results are from the GitHub runs of 28 Dec 2026, commit 21f55b8. The badges abov
 | Gate-level tests on the built netlist | 82 pass, 0 fail, 1 skipped (it waits for the DHT22 program) | GitHub |
 | RTL tests (cocotb, Icarus) | 101 of 101 pass | GitHub |
 | Random programs, RTL against a separate Python simulator | 1,004 programs, 0 mismatches | GitHub |
-| Formal proofs (SymbiYosys, k-induction) | 5 of 5 blocks | GitHub |
+| Formal proofs (SymbiYosys, k-induction) | 6 of 6 | Cloud session, 2 Jan 2027 |
 | Size | about 47 % of the 8x4 tile area | GitHub |
 | Silicon | none yet | |
 
@@ -86,7 +104,7 @@ The timing uses flow settings that differ from the template, mainly the wire loa
 
 Not verified: pad and board timing, analog behaviour of open-drain lines, anything on hardware.
 
-## Try it without hardware
+## More to run without hardware
 
 Needs Python 3.11 or later and `pytest`. The last line also needs Icarus Verilog and `pip install -r test/requirements.txt`.
 
@@ -94,7 +112,6 @@ Needs Python 3.11 or later and `pytest`. The last line also needs Icarus Verilog
 python3 -m pytest tools/tests -q                  # assembler and simulator tests
 python3 tools/tock_asm.py examples/uart_tx.tasm   # assemble a UART transmitter (7 words)
 python3 examples/run_uart_tx.py --baud 115200     # run it on the simulator and decode the pin
-python3 examples/run_fault_demo.py                # the same program with one fault at a time
 cd test && make -B                                # RTL tests, about 10 minutes
 ```
 

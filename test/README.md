@@ -17,6 +17,7 @@ cocotb tests that drive the chip through its pins. The same files run on the RTL
 | `test_board.py` | The demo board's loader (`board/tock_board.py`), unchanged, loading and running programs |
 | `test_restart.py` | What an engine restart, a start and a STOP fault leave behind |
 | `test_dirty_state.py` | Reset and restart of a chip that has been used; every address read back |
+| `test_at_the_pins.py` | What a user must know at the pins: STOP keeps them, input skew, reset in every clock of a frame, capture times |
 | `test_measure.py` | MEASURE at each threshold, one tick either side |
 | `test_registers.py` | Every configuration bit, all 16 capture records, long pulses |
 | `test_stop_meets_halt.py` | Host stop in the clock of a HALT |

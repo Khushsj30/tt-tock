@@ -46,14 +46,15 @@ module tock_fifo #(
   // The storage needs no reset: a word is only read after it was written.
   always @(posedge clk) if (do_push) mem[wr_ptr] <= wdata;
 
-`ifdef FORMAL
-  // Proven at the engines' size; the capture unit uses the same code with more words.
-  generate if (WIDTH == 16 && LOG2_DEPTH == 2) begin : g_props
-    tock_props_fifo u_props (
-        .clk(clk), .rst_n(rst_n), .flush(flush), .push(do_push), .pop(do_pop),
-        .wdata(wdata), .level(level),
-        .wr_ptr(wr_ptr), .rd_ptr(rd_ptr), .m0(mem[0]), .m1(mem[1]), .m2(mem[2]), .m3(mem[3])
-    );
+`ifdef FORMAL_FIFO
+  wire [(WIDTH << LOG2_DEPTH)-1:0] all_words;
+  genvar i;
+  generate for (i = 0; i < (1 << LOG2_DEPTH); i = i + 1) begin : g_all
+    assign all_words[i*WIDTH +: WIDTH] = mem[i];
   end endgenerate
+  tock_props_fifo #(.WIDTH(WIDTH), .LOG2_DEPTH(LOG2_DEPTH)) u_props (
+      .clk(clk), .rst_n(rst_n), .flush(flush), .ask_push(push), .ask_pop(pop),
+      .push(do_push), .pop(do_pop), .wdata(wdata), .rdata(rdata), .level(level), .wr_ptr(wr_ptr), .rd_ptr(rd_ptr), .mem(all_words)
+  );
 `endif
 endmodule

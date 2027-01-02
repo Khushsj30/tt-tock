@@ -101,8 +101,11 @@ module tock_fault (
 
 `ifdef FORMAL
   tock_props_fault u_props (
-      .clk(clk), .rst_n(rst_n), .rearm(ctl_we), .armed(armed), .idle(!holding && !active),
-      .fire(fire), .any_effect(hold || flip || mute || stop)
+      .clk(clk), .rst_n(rst_n), .clear(clear), .at_we(at_we), .ctl_we(ctl_we), .wdata(wdata),
+      .ready(ready), .first(first), .pc(pc), .done(done),
+      .fire(fire), .hold(hold), .flip(flip), .mute(mute), .stop(stop),
+      .at_pc(at_pc), .skip(skip), .arg(arg), .kind(kind),
+      .armed(armed), .holding(holding), .active(active)
   );
 `endif
 endmodule

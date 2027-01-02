@@ -174,6 +174,28 @@ async def test_board_reload(dut):
 
 
 @cocotb.test()
+async def test_board_release_and_record(dut):
+    """An engine that STOP froze while it drove a pin lets go, and the capture unit shows when."""
+    def script(board, tb):
+        t = tb.Tock()
+        board.b.uio = 0xFF                            # bus pull-ups; SCL is not looped back
+        t.load(save("i2c", 0))
+        t.write(tb.CAP_MASK, 0x0C)
+        t.write(tb.CAP_CTRL, 1)
+        assert t.record() is not None and t.record() is None
+        t.fault(0, pc=12, skip=1, kind=tb.STOP)
+        t.start(0)
+        t.put(0, 0x8000 | 0x5A << 6)
+        resume(board.clocks)(3000)
+        assert board.b.pads[2] >> 2 & 1 == 1 and t.read(tb.STATUS)[0] & 1 == 0
+        t.stop(0)
+        assert board.b.pads[2] >> 2 & 1 == 1          # frozen: SCL is still driven
+        t.release(0)
+        assert board.b.pads[2] == 0
+    await run(dut, script)
+
+
+@cocotb.test()
 async def test_board_errors(dut):
     """A wrong chip, a word that did not arrive and a full FIFO are all reported."""
     def script(board, tb):

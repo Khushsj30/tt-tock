@@ -32,8 +32,8 @@ jobs:
             lockstep)     ./test/run_lockstep.sh 1004 4 | tee out.md ;;
             formal)       cd formal
                           ~/.local/bin/formal sby -f tock.sby | tee log
-                          grep -o 'tock_[a-z]*\] DONE (.*' log | tee ../out.md
-                          [ "$(grep -c 'DONE (PASS' ../out.md)" = 5 ] ;;
+                          grep -o 'tock_[a-z_]*\] DONE (.*' log | tee ../out.md
+                          [ "$(grep -c 'DONE (PASS' ../out.md)" = 6 ] ;;
             planted-bugs) python3 test/run_mutations.py "$RUNNER_TEMP/bugs" 4 | tee out.md ;;
           esac
       - if: always()
