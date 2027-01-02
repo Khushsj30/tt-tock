@@ -346,12 +346,13 @@ class I2cTarget:
 class I2cController:
     """transfers: lists of ("W", addr, bytes) or ("R", addr, count), joined by repeated START and
     ended by STOP. Waits for a stretched clock. .log = ("W", acks) or ("R", address ack, bytes).
-    A NACK ends the transfer."""
+    A NACK ends the transfer. hold: clks from SCL low to an SDA change."""
 
-    def __init__(self, transfers, clk_hz, bus_hz):
+    def __init__(self, transfers, clk_hz, bus_hz, hold=None):
         s = I2C_SPEC[bus_hz]
         c = {k: int(v * clk_hz / 1e9 * 1.05) + 2 for k, v in s.items()}
         self.low, self.high = c["period"] - c["tHIGH"], c["tHIGH"]
+        self.hold = self.low // 4 if hold is None else hold
         self.su_sta, self.hd_sta, self.su_sto, self.buf = c["tSU_STA"], c["tHD_STA"], c["tSU_STO"], c["tBUF"]
         self.log, self.done, self.stretched = [], False, 0
         self.gen = self._run(transfers)
@@ -372,9 +373,9 @@ class I2cController:
         self.stretched = max(self.stretched, n)
 
     def _bit(self, b):
-        yield from self._hold(self.low // 4, True, self.sda_low)     # hold the old bit a little
+        yield from self._hold(self.hold, True, self.sda_low)         # hold the old bit a little
         self.sda_low = not b
-        yield from self._hold(self.low - self.low // 4, True, self.sda_low)
+        yield from self._hold(self.low - self.hold, True, self.sda_low)
         yield from self._rise(self.sda_low)
         yield from self._hold(self.high // 2, False, self.sda_low)
         got = self.bus[1]

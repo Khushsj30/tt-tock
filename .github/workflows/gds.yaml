@@ -25,6 +25,13 @@ jobs:
           { echo '```'; cat map.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::group::layout.svg (gzip, base64)"; gzip -9c layout.svg | base64; echo "::endgroup::"
 
+      - name: Versions, constraints and timing in every corner
+        continue-on-error: true
+        run: |
+          python3 tools/freeze_report.py runs/wokwi > build.md
+          cat build.md >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::build.md"; cat build.md; echo "::endgroup::"
+
   precheck:
     needs: gds
     runs-on: ubuntu-26.04

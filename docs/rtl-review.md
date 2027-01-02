@@ -49,7 +49,7 @@ Tools: Icarus 12.0, Verilator 5.020, cocotb 2.1.0, Yosys 0.71, SymbiYosys. Numbe
 | Counter limits | 1 of 1 passes |
 | Same-clock tests added after the mutation test | 2 of 2 pass |
 | Planted bugs | 8 of 10 caught at first, 10 of 10 after two added tests |
-| Formal, k-induction (holds for all inputs, no depth limit) | 5 of 5 blocks: timing contract, FIFO, fault slot, pins released, pin mapper |
+| Formal, k-induction (holds for all inputs, no depth limit) | 6 of 6: timing contract, FIFO (engine and capture sizes), fault slot, pins released, pin mapper |
 | Gate level, **synthesised netlist, not placed and routed** | 6 random programs match the ISS at the pins; 16 of 16 protocol tests pass (Icarus 12, cell timing checks removed) |
 
 The GitHub hardening run and TT precheck pass (24 Dec, commit 84e98d3). The input synchronisers are checked in "Clock crossing"; how often a flop goes metastable is not calculated. Local routing, hold timing and gate level are under "Routed timing".

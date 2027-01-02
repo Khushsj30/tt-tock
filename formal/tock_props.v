@@ -60,74 +60,119 @@ module tock_props_timing (
   end
 endmodule
 
-// (b) FIFO: no overflow, no underflow, exact level, and data order.
-module tock_props_fifo (
-    input wire        clk,
-    input wire        rst_n,
-    input wire        flush,
-    input wire        push,        // accepted push
-    input wire        pop,         // accepted pop
-    input wire [15:0] wdata,
-    input wire [ 2:0] level,
-    input wire [ 1:0] wr_ptr, rd_ptr,
-    input wire [15:0] m0, m1, m2, m3   // the storage
+// (b) FIFO: no overflow, no underflow, exact level, and data order, for any size.
+module tock_props_fifo #(
+    parameter WIDTH = 16,
+    parameter LOG2_DEPTH = 2,
+    parameter DEPTH = 1 << LOG2_DEPTH
+) (
+    input wire                   clk,
+    input wire                   rst_n,
+    input wire                   flush,
+    input wire                   ask_push, ask_pop,
+    input wire                   push, pop,   // accepted by the FIFO
+    input wire [      WIDTH-1:0] wdata, rdata,
+    input wire [   LOG2_DEPTH:0] level,
+    input wire [ LOG2_DEPTH-1:0] wr_ptr, rd_ptr,
+    input wire [WIDTH*DEPTH-1:0] mem          // the storage, word 0 in the lowest bits
 );
   reg past_ok = 0;
   always @(posedge clk) past_ok <= rst_n;
   initial assume (!rst_n);
 
   always @(posedge clk) if (rst_n) begin
-    a_range: assert (level <= 4);
-    if (push) a_no_overflow: assert (level < 4);
-    if (pop) a_no_underflow: assert (level > 0);
+    a_range: assert (level <= DEPTH);
+    // Refused only when full, or empty.
+    a_push: assert (push == (ask_push && level < DEPTH));
+    a_pop: assert (pop == (ask_pop && level > 0));
     if (past_ok)
-      a_count: assert (level == ($past(flush) ? 3'd0 : $past(level) + $past(push) - $past(pop)));
+      a_count: assert (level == ($past(flush) ? 0 : $past(level) + $past(push) - $past(pop)));
+    a_ptrs: assert (level[LOG2_DEPTH-1:0] == wr_ptr - rd_ptr);
   end
 
-  // Data order: a reference queue, written as a plain shift register (oldest word in q0).
-  reg [15:0] q0, q1, q2, q3;
-  wire [2:0] slot = level - {2'b0, pop};   // where a push lands after a pop in the same clock
+  // Data order: a reference queue, written as a plain shift register (oldest word in the lowest bits).
+  reg [WIDTH*DEPTH-1:0] queue;
+  wire [LOG2_DEPTH:0] slot = level - pop;     // where a push lands after a pop in the same clock
   always @(posedge clk) begin
-    if (pop) begin q0 <= q1; q1 <= q2; q2 <= q3; end
-    if (push) case (slot[1:0])
-      2'd0: q0 <= wdata;
-      2'd1: q1 <= wdata;
-      2'd2: q2 <= wdata;
-      2'd3: q3 <= wdata;
-    endcase
+    if (pop) queue <= queue >> WIDTH;
+    if (push) queue[slot*WIDTH +: WIDTH] <= wdata;
   end
-  // Every stored word equals its place in the queue, so the head (what a pop returns) does.
-  wire [63:0] mem = {m3, m2, m1, m0};
-  wire [1:0] p1 = rd_ptr + 2'd1, p2 = rd_ptr + 2'd2, p3 = rd_ptr + 2'd3;
-  always @(posedge clk) if (rst_n) begin
-    a_ptrs: assert (level[1:0] == wr_ptr - rd_ptr);
-    if (level > 0) a_data0: assert (mem[rd_ptr*16 +: 16] == q0);
-    if (level > 1) a_data1: assert (mem[p1*16 +: 16] == q1);
-    if (level > 2) a_data2: assert (mem[p2*16 +: 16] == q2);
-    if (level > 3) a_data3: assert (mem[p3*16 +: 16] == q3);
-  end
+  always @(posedge clk) if (rst_n && level > 0) a_oldest: assert (rdata == queue[WIDTH-1:0]);
+  // Every stored word equals its place in the queue. Needed for the induction step.
+  genvar i;
+  generate for (i = 0; i < DEPTH; i = i + 1) begin : g_word
+    wire [LOG2_DEPTH-1:0] place = rd_ptr + i;
+    always @(posedge clk) if (rst_n && level > i)
+      assert (mem[place*WIDTH +: WIDTH] == queue[i*WIDTH +: WIDTH]);
+  end endgenerate
 endmodule
 
-// (d) fault slot: no effect unless armed or in progress, and one firing per arming.
+// (d) fault slot: which instruction it hits, for how long, and no effect otherwise (isa.md 4b).
+// The "host_" and "n_" registers follow the host's writes and count ticks on their own.
 module tock_props_fault (
-    input wire clk,
-    input wire rst_n,
-    input wire rearm,              // host writes FAULT_CTL
-    input wire armed,
-    input wire idle,               // no LATE, FLIP or MUTE in progress
-    input wire fire,
-    input wire any_effect          // hold, flip, mute or stop
+    input wire        clk,
+    input wire        rst_n,
+    input wire        clear,       // engine restart
+    input wire        at_we,       // host writes FAULT_AT
+    input wire        ctl_we,      // host writes FAULT_CTL
+    input wire [15:0] wdata,
+    input wire        ready,       // the engine could execute in this tick
+    input wire        first,       // ... for the first time in this instruction
+    input wire [ 5:0] pc,
+    input wire        done,
+    input wire        fire, hold, flip, mute, stop,
+    input wire [ 5:0] at_pc,       // the slot's own registers: only to connect them to the counts here
+    input wire [ 7:0] skip, arg,
+    input wire [ 1:0] kind,
+    input wire        armed, holding, active
 );
-  reg past_ok = 0, fired_since_arm = 0;
   initial assume (!rst_n);
-  always @(posedge clk) begin
-    past_ok <= rst_n;
-    fired_since_arm <= rst_n && !rearm && (fired_since_arm || fire);
-  end
+
+  reg [5:0] host_pc;
+  reg [7:0] host_skip, host_arg;
+  reg [1:0] host_kind;
+  reg host_armed;                  // armed by the host and not fired since
+  reg [7:0] n_passed;              // times the chosen instruction began since FAULT_AT was written
+  reg [7:0] n_held;                // ticks that LATE held so far
+  reg late;                        // a LATE has fired and has ticks left
+  reg waiting;                     // FLIP or MUTE has fired and its instruction is not complete
+
+  wire chosen_begins = ready && first && host_armed && !late && pc == host_pc;
+  wire must_fire = chosen_begins && n_passed == host_skip;
+  wire late_now = must_fire ? (host_kind == 2'd0 && host_arg != 0) : late;
+
+  always @(posedge clk)
+    if (!rst_n || clear) begin
+      {host_pc, host_skip, host_arg, host_kind, host_armed, n_passed, n_held, late, waiting} <= 0;
+    end else begin
+      if (chosen_begins && !must_fire) n_passed <= n_passed + 8'd1;
+      if (must_fire) host_armed <= 0;
+      if (ready && late_now) begin
+        n_held <= n_held + 8'd1;
+        late   <= n_held + 8'd1 != host_arg;
+      end
+      if (ready && (waiting || must_fire && (host_kind == 2'd1 || host_kind == 2'd2))) waiting <= !done;
+      if (at_we) {host_skip, host_pc, n_passed} <= {wdata[15:8], wdata[5:0], 8'd0};
+      if (ctl_we) {host_arg, host_armed, host_kind, n_held, late, waiting} <= {wdata[15:8], wdata[7], wdata[1:0], 10'd0};
+    end
+
   always @(posedge clk) if (rst_n) begin
-    if (!armed && idle) a_disarmed: assert (!any_effect);
-    if (fire) a_once: assert (!fired_since_arm);
-    if (past_ok && fired_since_arm) a_stays_off: assert (!armed);
+    // It fires exactly when the chosen instruction begins for the (SKIP + 1)th time, once per arming.
+    a_fires: assert (fire == must_fire);
+    // LATE holds the engine for exactly ARG ticks, this one included.
+    a_late: assert (hold == (ready && late_now));
+    // STOP acts in that tick only. FLIP and MUTE act from that tick until the instruction completes.
+    a_stop: assert (stop == (must_fire && host_kind == 2'd3));
+    a_flip: assert (flip == ((must_fire || waiting) && host_kind == 2'd1));
+    a_mute: assert (mute == ((must_fire || waiting) && host_kind == 2'd2));
+    // The slot's registers agree with the counts. Needed for the induction step.
+    a_regs: assert ({at_pc, kind, armed, active} == {host_pc, host_kind, host_armed, waiting});
+    a_skip: assert (skip == host_skip - n_passed && n_passed <= host_skip);
+    a_arg: assert ((holding == late) && (n_held == 0 ? !late : arg == host_arg - n_held && n_held <= host_arg));
+    if (host_armed) a_fresh: assert (n_held == 0 && !late && !waiting);
+    if (waiting) a_waiting_kind: assert (host_kind == 2'd1 || host_kind == 2'd2);
+    if (late) a_late_left: assert (n_held < host_arg && host_kind == 2'd0);
+    if (n_held == 0) a_arg_idle: assert (arg == host_arg);
   end
 endmodule
 

@@ -54,6 +54,7 @@ Not covered: multi-controller arbitration. The hardware does not stop on a NACK;
 | SPI target, chip select | CS must be low at least 8 clks (133 ns) before the first SCK edge, 9 if the controller runs on another clock. Later than that and the first answer bit is wrong |
 | SPI target, back-to-back answers | 4 words are queued; beyond that the host must refill in time |
 | I2C target | fills all 64 words. No general call, no 10-bit address |
+| I2C target, data hold | the controller must change SDA at least 2 clks (33 ns) after SCL falls. Each line has its own synchronizer, so without that a data change can look like START or STOP (`tools/tests/test_i2c_target_skew.py`) |
 | A controller that goes silent in mid-byte | the engine waits until the host restarts it, because WAIT has no timeout. The SPI target recovers when CS rises |
 
 ## Low-speed USB, one packet at a time

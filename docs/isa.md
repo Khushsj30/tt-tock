@@ -39,7 +39,13 @@ Engines see a 16-entry **input space** `I[15:0]` and a 16-entry **output space**
 - `uo_out` pins (O8-O14) are always driven. PINDIR bits 8-15 are stored but have no effect.
 - `uo_out[7]` is the host MISO and is never engine-controlled.
 - TT's demo board UART bridge uses `ui_in[3]` RX and `uo_out[4]` TX (TT pinouts page, "UART to USB"). Those are `I8` and `O12`, so a UART program on those pins talks to the board's USB serial with no Pmod.
-- **Input latency:** a pad change is visible in `I[]` 2 `clk` cycles later (synchronizer).
+- **Input latency:** a pad change is visible in `I[]` 2 `clk` cycles later (synchronizer), or 3 on silicon if it comes close to the clock edge.
+- **Input skew:** every pin has its own synchronizer. Two pads that change together can therefore be seen 1 clk apart, in either order, plus the skew outside the chip. For that time `I[]` shows an old level of one pin with a new level of the other. Instructions that look at one pin are not affected. `WAIT PAT`, `IN PINS` and `MOV x, PINS` over several pins are. A program must do one of these:
+  1. wait on one pin (strobe, clock) and read the others when they have settled;
+  2. wait for a pattern that no mix of old and new levels gives. USB J (D- high) to K (D+ high): a mix has both pins equal, so `WAIT PAT` K never matches early;
+  3. look again one or more clks later before it acts.
+
+  From 01 to 10, a `WAIT PAT` for 11 or 00 can match (`test/test_at_the_pins.py`). Simulation without skew never shows this.
 - **Output latency:** a pin write executed in `clk` cycle *c* appears on the pad after the clock edge that ends cycle *c* + 1 (one output register stage after the engine register). Constant, never data-dependent.
 
 ### 1.3 Output ownership and merge
@@ -298,7 +304,7 @@ An **opportunity** is a tick in which the engine would begin an instruction (its
 | 0 | LATE | The engine does nothing for ARG ticks, counting this one. Then the instruction begins normally. ARG = 0 has no effect except setting fired |
 | 1 | FLIP | The instruction's main write to PINS or PINDIRS (OUT, MOV, SET) uses inverted data, over the same mapped pins only. Side-set is untouched. No effect on other instructions |
 | 2 | MUTE | The instruction makes no change to PINVAL or PINDIR, main write and side-set included. Everything else happens: shifts, counters, FIFOs, jumps, delay |
-| 3 | STOP | RUN <- 0 before the instruction does anything. PC stays, HALTED is not set, pins keep their state. Setting RUN again runs the instruction normally |
+| 3 | STOP | RUN <- 0 before the instruction does anything. PC stays, HALTED is not set, pins keep their state (corner case 10). Setting RUN again runs the instruction normally |
 
 Corner cases:
 
@@ -313,6 +319,10 @@ Corner cases:
    CTRL always writes both RUN bits. So a host that reads STATUS, then writes CTRL to start or stop the **other** engine,
    undoes a STOP that fired in between. While a STOP fault is armed, start both engines in one write and leave CTRL alone.
 9. FLIP and MUTE set the internal `active` bit only if the instruction stalls in its first tick. If it completes there, the bit stays 0.
+10. **STOP freezes, it does not release.** A pin that the engine drives stays driven, so a program stopped while it holds I2C
+    SCL or SDA low blocks the bus until the host acts. That is the fault: a device that hangs. To let go, write CTRL with
+    restart = 1 and run = 0 for this engine: PINVAL and PINDIR become 0, which releases `uio` pins and sets the engine's
+    `uo` pins to 0. Clearing RUN alone releases nothing, for STOP and for HALT (D19).
 
 State per engine: 6 PC + 8 SKIP + 2 KIND + 8 ARG + armed, fired, hold (LATE in progress), active (FLIP/MUTE waiting to complete) = 28 flops [estimate].
 
@@ -343,6 +353,12 @@ if rec and FIFO not full: push {first ? 0 : dt, F1, F0, 0, I};  dt <- 1;  starte
 if go and not rec:        dt <- dt + 1
 prev <- I
 ```
+
+**What the time of a fault mark means.** F0 and F1 mark the clk in which the fault fires inside the engine: the first tick of
+the chosen instruction. It is not the time at the pads. If the faulted instruction writes its pin in that tick, the pad changes
+2 clks after the mark (1.2), and if that pad is wired straight back to an input, the change is recorded 4 clks after the
+mark, or 5 on silicon. So to get the reaction time of the other chip, counted from the pad, subtract 4 from the sum of the
+DTs since the mark. After LATE, subtract the ARG ticks as well. Measured by wiring an output back to its input (`test/test_at_the_pins.py`).
 
 So the first record holds the starting levels, and capture stops at the first lost record, which means a stored DT is never wrong.
 
@@ -437,7 +453,7 @@ Config writes take effect at once. The host should write config only while the e
 
 - A TX FIFO push while it is full is dropped, with no error bit: the host checks the level first. A pop of an empty RX FIFO returns 0.
 - `STATUS` halted bits clear on restart and on any CTRL write with that engine's run bit set.
-- A read frame fetches the next address after every 16 bits (burst). So a read of 0x1F or 0x3F also pops an RX FIFO: never read those two.
+- A read frame fetches the next address after every 16 bits (burst). So a read that ends at 0x1F or 0x3F also pops an RX FIFO, and one that ends at 0x0A also removes a capture record: never end a read there. `board/tock_board.py` refuses such reads.
 
 - Every config register (offsets 0x02-0x11, and the fault slot 0x16-0x18 as in 4b) reads back its stored value, unused bits 0, after clamping: DIV_INT 0 stores 1, OUT_COUNT above 16 stores 16, SET_COUNT 6-7 stores 5, SIDE_COUNT 3 stores 2.
 - CTRL and every unmapped address read 0. (0x1F and 0x3F return 0 but, in a read frame, the burst's next fetch pops an RX FIFO, as above.)
@@ -464,6 +480,11 @@ MISO changes 3 clocks after the pad's SCK falling edge. The host samples on the 
 ### 6.5 Reset
 
 `rst_n` low: both engines stopped, all config at reset values, FIFOs empty, flags 0, all `uio_oe = 0`, `uo_out[6:0] = 0`. **IMEM has no reset**: every CMOS5L flop has a reset pin anyway, so this saves about 2,048 reset loads, not cell area. Unloaded words are random on silicon, so the host loader fills every unused word with `HALT` (0xE0C0), and after loading a new program into a stopped engine it uses restart (otherwise the engine resumes the old instruction's remaining delay, pending push or MEASURE width on the new code). The ISS models unloaded IMEM as 0x0000 (`JMP always, 0`), and tests never rely on it.
+
+**The host port during reset.** Keep CSn high and SCK low from before `rst_n` rises until at least 4 clks after. Reset forgets the
+frame in progress. If CSn is still low when it ends, the next 16 bits are taken for a header, so the rest of an old frame can
+become a write to any register. `test/test_at_the_pins.py` starts a reset in every clock of a frame, and shows the wrong
+write if the rule is broken.
 
 ---
 

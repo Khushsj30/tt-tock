@@ -2,6 +2,7 @@
 and against sigrok's USB decoders. Run: python3 -m pytest tools/tests/test_usb.py -q
 """
 import random
+from collections import deque
 
 import pytest
 from test_protocols import CLK, Host, needs_sigrok, sigrok
@@ -46,14 +47,17 @@ def transmit(packets):
     return mon.packets, lines
 
 
-def receive(packets, rate=0.0, phase=0.0, jitter=0, seed=0, every=1, gap=8):
+def receive(packets, rate=0.0, phase=0.0, jitter=0, seed=0, every=1, gap=8, skew=(0, 0)):
+    """skew: clks by which D+ and D- arrive late."""
     chip = Chip()
     P.setup_usb_ls_rx(chip.write, 0)
     bus, host = UsbSender(packets, BIT / (1 + rate), 200 + phase, gap, jitter, seed), Host(chip)
     chip.uio_in = USB_J << 4
     chip.write(P.CTRL, 1)
+    line = deque([USB_J] * 9, maxlen=9)
     for t in range(int(bus.end) + 5000):
-        chip.uio_in = bus.step() << 4
+        line.append(bus.step())
+        chip.uio_in = (line[-1 - skew[0]] & 1 | line[-1 - skew[1]] & 2) << 4
         chip.step()
         if t % every == 0:
             host.step()
@@ -97,6 +101,14 @@ def test_usb_rx_jitter(rate):
     packets = STUFFING + random_packets(8)
     for seed in range(4):
         assert receive(packets, rate, jitter=5, seed=seed) == clean(packets)
+
+
+@pytest.mark.parametrize("skew", [(1, 0), (0, 1), (3, 0), (0, 3)])
+def test_usb_rx_skew(skew):
+    """D+ and D- go through separate synchronizers, so either can be seen 1 clk late (isa.md 1.2). 3 = with skew outside."""
+    packets = [SETUP, GET_DEVICE, ACK] + STUFFING + random_packets(8)
+    for rate in (-0.015, 0.015):
+        assert receive(packets, rate, skew=skew) == clean(packets)
 
 
 def test_usb_rx_bad_lines():
